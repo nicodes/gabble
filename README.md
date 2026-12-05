@@ -45,16 +45,24 @@ Full-clip operations accept `splash::Limits { max_frames: ... }` and default to 
 
 ## Read and write audio files
 
-The format-neutral API on `main` detects WAV, native FLAC, MP3, and Ogg Vorbis from the input bytes. Use the same call for a path or choose the byte API for embedded assets.
+The format-neutral API on `main` detects WAV, native FLAC, MP3, Ogg Vorbis, and AAC-LC in M4A from the input bytes. Use the same call for a path or choose the byte API for embedded assets.
 
 | Operation | Splash API |
 | --- | --- |
-| Inspect audio | `inspect_audio(bytes)` returns `AudioInfo, Error` with the detected format, sample rate, channel count, source bit depth, and frame count. A frame count of `-1` means the file does not declare its length. |
+| Inspect audio | `inspect_audio(bytes)` returns `AudioInfo, Error` with the detected format, sample rate, channel count, source bit depth, and frame count. A frame count of `-1` means the length is unknown at open. Lossy codecs report a source bit depth of zero. |
 | Read frames | `open_audio(bytes)` returns `AudioReader, Error`. Keep the input bytes alive and call `reader.read_frames(out)` repeatedly with a buffer that holds whole interleaved frames. |
 | Decode a clip | `load_audio(path)` or `decode_audio(bytes)` returns an owned `Clip, Error`. |
 | Export a clip | `encode_audio(clip, format)` returns `u8[>..], Error`. `save_audio(path, clip, format)` writes atomically. Select `AudioFormat.Wav` or `AudioFormat.Flac`. |
 
-Native FLAC decoding supports 4- through 32-bit samples and one to eight channels. FLAC export writes 24-bit PCM with lossless FLAC compression. The stored float samples can represent source PCM exactly up to 24 bits. MP3 import supports MPEG-1, MPEG-2, and MPEG-2.5 Layer III at standard bitrates, including Xing/LAME gapless metadata. Ogg Vorbis import supports single-stream Vorbis I files with floor type 1 and one to eight channels. Goose playback accepts mono and stereo clips at 8,000 through 192,000 Hz.
+| Format | Coverage |
+| --- | --- |
+| WAV | Mono and stereo PCM16 and PCM24 input. PCM16 export. |
+| FLAC | Native FLAC with 4- through 32-bit samples and one to eight channels. Export writes 24-bit PCM with lossless FLAC compression. |
+| MP3 | MPEG-1, MPEG-2, and MPEG-2.5 Layer III at standard bitrates, including Xing/LAME gapless metadata. |
+| Ogg Vorbis | Single-stream Vorbis I with floor type 1 and one to eight channels. |
+| M4A | Mono and stereo AAC-LC with 1,024-sample frames in nonfragmented files. |
+
+The stored float samples can represent source PCM exactly up to 24 bits. Goose playback accepts mono and stereo clips at 8,000 through 192,000 Hz.
 
 ## Build and check
 

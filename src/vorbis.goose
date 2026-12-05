@@ -1,4 +1,5 @@
 import .vorbis_pcm;
+import .transform;
 import .format;
 import binary;
 import math;
@@ -101,7 +102,7 @@ fn detail_vorbis_spectral(bits: DetailLsbReader&, setup: const DetailVorbisSetup
         if floor_present[c] {
             let floor = map.floor[map.channel_map[c]];
             if !detail_vorbis_render_floor(setup.floors[floor], y[c][..], spectra[c][..size / 2]) { return false; }
-            detail_vorbis_inverse_mdct(spectra[c][..], size);
+            detail_inverse_mdct(spectra[c][..], size);
         } else {
             for i in size { spectra[c][i] = 0.0; }
         }

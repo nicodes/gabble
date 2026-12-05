@@ -1,3 +1,4 @@
+import .aac_reader;
 import .clip;
 import .flac;
 import .flac_write;
@@ -17,6 +18,7 @@ struct AudioReader {
     detail_error:     Error              = Error {},
     detail_vorbis:    DetailVorbisReader = DetailVorbisReader {},
     detail_flac:      DetailFlacReader   = DetailFlacReader {},
+    detail_aac:       DetailAacReader    = DetailAacReader {},
     detail_workspace: i64[>..]           = [],
 }
 
@@ -47,6 +49,17 @@ fn open_audio(bytes: const u8[:]) -> AudioReader, Error {
         result.detail_bytes = bytes;
         return result, Error {};
     }
+    if bytes.len >= 8 {
+        let atom = bytes[4..8];
+        if atom == "ftyp" || atom == "moov" || atom == "free" || atom == "wide" || atom == "mdat" {
+            let error = detail_open_m4a(bytes, result.detail_aac.track);
+            if !error.ok() { return result, error; }
+            let track = result.detail_aac.track;
+            result.detail_info = AudioInfo { AudioFormat.Aac, track.rate, track.channels, 0, track.total };
+            result.detail_bytes = bytes;
+            return result, Error {};
+        }
+    }
     let start, id3_error = detail_skip_id3(bytes);
     if !id3_error.ok() { return result, id3_error; }
     if detail_mp3_header(bytes, start).bytes != 0 {
@@ -74,6 +87,7 @@ fn read_frames(reader: AudioReader&, out: f32[:]) -> i64, Error {
     if reader.detail_info.format == AudioFormat.Flac { count, error = detail_read_flac(reader.detail_bytes, reader.detail_flac, reader.detail_workspace, out); }
     else if reader.detail_info.format == AudioFormat.Mp3 { count, error = detail_read_mp3(reader.detail_bytes, reader.detail_mp3, out); }
     else if reader.detail_info.format == AudioFormat.Vorbis { count, error = detail_read_vorbis(reader.detail_bytes, reader.detail_vorbis, reader.detail_workspace, out); }
+    else if reader.detail_info.format == AudioFormat.Aac { count, error = detail_read_aac(reader.detail_bytes, reader.detail_aac, out); }
     else { error = detail_error(ErrorKind.UnknownFormat); }
     if error.kind != ErrorKind.InvalidBuffer { reader.detail_error = error; }
     return count, error;

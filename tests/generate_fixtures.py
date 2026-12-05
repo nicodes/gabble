@@ -29,6 +29,7 @@ def main():
     parser.add_argument("--flac", action="store_true", help="Regenerate the FLAC fixture with the reference flac executable")
     parser.add_argument("--mp3", action="store_true", help="Regenerate the MP3 fixture with the lame executable")
     parser.add_argument("--vorbis", action="store_true", help="Regenerate the Vorbis fixture with the oggenc executable")
+    parser.add_argument("--aac", action="store_true", help="Regenerate the AAC-LC fixture with ffmpeg")
     options = parser.parse_args()
 
     FIXTURES.mkdir(exist_ok=True)
@@ -75,6 +76,12 @@ def main():
         subprocess.run(
             ["oggenc", "-Q", "-q", "4", "-s", "140355", "-o",
              str(FIXTURES / "reference-cue.ogg"), str(cue_path)],
+            check=True,
+        )
+    if options.aac:
+        subprocess.run(
+            ["ffmpeg", "-loglevel", "error", "-y", "-i", str(cue_path), "-c:a", "aac",
+             "-b:a", "80k", "-movflags", "+faststart", str(FIXTURES / "reference-cue.m4a")],
             check=True,
         )
 

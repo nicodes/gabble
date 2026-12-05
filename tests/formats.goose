@@ -6,6 +6,7 @@ let FLAC = embed_file("fixtures/reference-pcm24.flac");
 let WAV = embed_file("fixtures/stereo-pcm16.wav");
 let MP3 = embed_file("fixtures/reference-cue.mp3");
 let VORBIS = embed_file("fixtures/reference-cue.ogg");
+let AAC = embed_file("fixtures/reference-cue.m4a");
 let CUE = embed_file("../examples/cue.wav");
 
 fn expected(frame: i64, channel: i64) -> f32 {
@@ -119,5 +120,6 @@ fn main() {
     check_playback();
     check_lossy(MP3, splash::AudioFormat.Mp3, true);
     check_lossy(VORBIS, splash::AudioFormat.Vorbis, false);
+    check_lossy(AAC, splash::AudioFormat.Aac, true);
     print("Splash audio format checks passed");
 }
