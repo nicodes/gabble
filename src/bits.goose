@@ -1,6 +1,6 @@
 import std;
 
-namespace splash;
+namespace riffle;
 
 struct DetailBitReader {
     bytes: const u8[:] = [],

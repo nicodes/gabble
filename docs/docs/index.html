@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Read common audio formats in Goose, export WAV and FLAC, and load sounds into the bundled Goose mixer.">
   <meta name="theme-color" content="#101419">
-  <meta property="og:title" content="Docs · Splash">
+  <meta property="og:title" content="Docs · Riffle">
   <meta property="og:description" content="Read common audio formats in Goose, export WAV and FLAC, and load sounds into the bundled Goose mixer.">
 
-  <title>Docs · Splash</title>
-  <link rel="canonical" href="https://nicodes.github.io/splash/docs/">
+  <title>Docs · Riffle</title>
+  <link rel="canonical" href="https://nicodes.github.io/riffle/docs/">
 
   <link rel="stylesheet" href="../assets/site.css">
   <script src="../assets/site.js" defer></script>
@@ -19,8 +19,8 @@
   <a class="skip" href="#main">Skip to content</a>
   <header class="masthead">
     <div class="wrap masthead-inner">
-      <a class="brand" href="../" aria-label="Splash home"><span class="brand-icon" aria-hidden="true">S</span>Splash</a>
-      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../docs/" aria-current="page">Docs</a><a href="https://github.com/nicodes/splash">GitHub</a></nav>
+      <a class="brand" href="../" aria-label="Riffle home"><span class="brand-icon" aria-hidden="true">R</span>Riffle</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../docs/" aria-current="page">Docs</a><a href="https://github.com/nicodes/riffle">GitHub</a></nav>
     </div>
   </header>
   <main id="main">
@@ -43,7 +43,7 @@
 <section>
   <h2 id="audio-files">Audio files</h2>
   <h3 id="formats">Formats</h3>
-  <p>Splash detects audio from the file bytes. All codecs are written in Goose. The playback adapter sends decoded samples to Goose’s bundled mixer.</p>
+  <p>Riffle detects audio from the file bytes. All codecs are written in Goose. The playback adapter sends decoded samples to Goose’s bundled mixer.</p>
   <dl>
     <dt>WAV</dt>
     <dd>Mono and stereo PCM16 and PCM24 RIFF/WAVE input, including qualifying PCM extensible files. Export writes PCM16.</dd>
@@ -78,7 +78,7 @@
 <section>
   <h2 id="playback">Playback</h2>
   <h3 id="sounds">Load a reusable sound</h3>
-  <p>Use the Splash import shown in the <a href="../start/#inspect">Quickstart</a>, then add <code>import splash.playback;</code> and <code>import audio;</code>. <code>splash::load_sound(path, limits)</code> reads a file and <code>splash::decode_sound(bytes, limits)</code> accepts in-memory audio. Both return <code>audio::Sound, splash::Error</code> and accept nonempty mono and stereo clips at 8,000 through 192,000 Hz.</p>
+  <p>Use the Riffle import shown in the <a href="../start/#inspect">Quickstart</a>, then add <code>import riffle.playback;</code> and <code>import audio;</code>. <code>riffle::load_sound(path, limits)</code> reads a file and <code>riffle::decode_sound(bytes, limits)</code> accepts in-memory audio. Both return <code>audio::Sound, riffle::Error</code> and accept nonempty mono and stereo clips at 8,000 through 192,000 Hz.</p>
   <h3 id="mixer">Manage the mixer</h3>
   <ol>
     <li>Open Goose’s mixer with <code>audio::open()</code> once for your application.</li>
@@ -86,14 +86,14 @@
     <li>Call <code>audio::play(sound)</code> to start a voice. Keep the returned voice handle when you need to control that instance.</li>
     <li>Call <code>audio::release_sound(sound)</code> when the asset unloads and <code>audio::close()</code> when the application is done with the mixer. Releasing a sound also stops its active voices.</li>
   </ol>
-  <p>Use <code>audio::open_offline()</code> and <code>audio::render(out)</code> for tests that drive the mixer without opening an audio device. See the <a href="https://github.com/nicodes/splash/blob/main/examples/play.goose">playback example</a> for the main-thread setup and teardown.</p>
+  <p>Use <code>audio::open_offline()</code> and <code>audio::render(out)</code> for tests that drive the mixer without opening an audio device. See the <a href="https://github.com/nicodes/riffle/blob/main/examples/play.goose">playback example</a> for the main-thread setup and teardown.</p>
 </section>
 <section>
   <h2 id="handling">Limits and errors</h2>
   <h3 id="frame-limits">Frame limits</h3>
-  <p>Whole-clip operations accept optional <code>splash::Limits { max_frames: ... }</code> and default to 2,000,000 frames. Path loaders read the entire file before applying the frame limit. For a byte limit, read the file into a bounded buffer in your application and pass it to <code>open_audio</code>, <code>decode_audio</code>, or <code>decode_sound</code>.</p>
+  <p>Whole-clip operations accept optional <code>riffle::Limits { max_frames: ... }</code> and default to 2,000,000 frames. Path loaders read the entire file before applying the frame limit. For a byte limit, read the file into a bounded buffer in your application and pass it to <code>open_audio</code>, <code>decode_audio</code>, or <code>decode_sound</code>.</p>
   <h3 id="errors">Check results</h3>
-  <p>Check <code>err.ok()</code> before using the returned value. <code>err.kind</code> is a <code>splash::ErrorKind</code> you can branch on. <code>err.byte_offset</code> gives the input byte position when available and <code>-1</code> otherwise. <code>str(err)</code> formats the error, offset, and any additional detail.</p>
+  <p>Check <code>err.ok()</code> before using the returned value. <code>err.kind</code> is a <code>riffle::ErrorKind</code> you can branch on. <code>err.byte_offset</code> gives the input byte position when available and <code>-1</code> otherwise. <code>str(err)</code> formats the error, offset, and any additional detail.</p>
 </section>
 
   </article>

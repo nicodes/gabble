@@ -1,5 +1,5 @@
-import splash from "..";
-import splash.playback;
+import riffle from "..";
+import riffle.playback;
 import audio;
 import os;
 
@@ -26,13 +26,13 @@ fn offline_stereo(sound: audio::Sound) {
 }
 
 fn playback_errors() {
-    let sound, error = splash::decode_sound(STEREO);
-    assert(sound.id == 0 && error.kind == splash::ErrorKind.Playback && error.detail.len > 0);
+    let sound, error = riffle::decode_sound(STEREO);
+    assert(sound.id == 0 && error.kind == riffle::ErrorKind.Playback && error.detail.len > 0);
     let captured = str(error);
-    let _, empty = splash::decode_sound(EMPTY);
-    assert(empty.kind == splash::ErrorKind.Playback && empty.detail[..] == "clip has no frames");
-    let _, malformed = splash::decode_sound(STEREO[..20]);
-    assert(malformed.kind == splash::ErrorKind.Truncated && malformed.byte_offset == 20);
+    let _, empty = riffle::decode_sound(EMPTY);
+    assert(empty.kind == riffle::ErrorKind.Playback && empty.detail[..] == "clip has no frames");
+    let _, malformed = riffle::decode_sound(STEREO[..20]);
+    assert(malformed.kind == riffle::ErrorKind.Truncated && malformed.byte_offset == 20);
 
     var unsupported_rate: u8[>..] = [];
     unsupported_rate.append(STEREO);
@@ -40,8 +40,8 @@ fn playback_errors() {
     let byte_rate:   u8[4] = [128, 62, 0, 0]; // 4000 * 4 bytes per frame.
     unsupported_rate[24..28].move_from(sample_rate[..]);
     unsupported_rate[28..32].move_from(byte_rate[..]);
-    let _, rate = splash::decode_sound(unsupported_rate);
-    assert(rate.kind == splash::ErrorKind.Playback && rate.detail[..] == "sample rate must be 8000..192000 Hz");
+    let _, rate = riffle::decode_sound(unsupported_rate);
+    assert(rate.kind == riffle::ErrorKind.Playback && rate.detail[..] == "sample rate must be 8000..192000 Hz");
 
     assert(audio::open_offline());
     let empty_buffer: f32[0] = [];
@@ -54,20 +54,20 @@ fn playback_errors() {
 fn main() {
     playback_errors();
     assert(audio::open_offline(44100));
-    let sound, error = splash::decode_sound(STEREO);
+    let sound, error = riffle::decode_sound(STEREO);
     assert(error.ok() && sound.id != 0);
     offline_stereo(sound);
 
     let arguments = args();
     if arguments.len == 2 {
-        let disk, file_error = splash::load_sound(arguments[1]);
+        let disk, file_error = riffle::load_sound(arguments[1]);
         assert(file_error.ok() && disk.id != 0);
         offline_stereo(disk);
     }
     audio::close();
 
     assert(audio::open_offline(48000));
-    let mono, mono_error = splash::decode_sound(MONO24);
+    let mono, mono_error = riffle::decode_sound(MONO24);
     assert(mono_error.ok() && mono.id != 0 && mono.id != sound.id);
     assert(audio::play(mono).id != 0);
     var output: f32[4] = [0.0; 4];

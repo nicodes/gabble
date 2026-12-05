@@ -3,7 +3,7 @@ import .errors;
 import binary;
 import std;
 
-namespace splash;
+namespace riffle;
 
 struct DetailMp4Box {
     start: i64 = 0,

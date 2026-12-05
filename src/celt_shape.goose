@@ -2,7 +2,7 @@ import .celt_energy;
 import math;
 import std;
 
-namespace splash;
+namespace riffle;
 
 struct DetailCeltShape {
     budget: i64 = 0,

@@ -2,7 +2,7 @@ import .errors;
 import binary;
 import std;
 
-namespace splash;
+namespace riffle;
 
 enum WavEncoding { Pcm16, Pcm24 }
 

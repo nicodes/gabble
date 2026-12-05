@@ -1,4 +1,4 @@
-namespace splash;
+namespace riffle;
 
 import .src.wav;
 import .src.clip;

@@ -4,7 +4,7 @@ import binary;
 import math;
 import std;
 
-namespace splash;
+namespace riffle;
 
 const DETAIL_FLAC_BLOCK_SIZE:  i64 = 4096;
 const DETAIL_FLAC_MAX_SAMPLES: i64 = 68719476735;

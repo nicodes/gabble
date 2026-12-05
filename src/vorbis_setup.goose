@@ -2,7 +2,7 @@ import .ogg;
 import math;
 import std;
 
-namespace splash;
+namespace riffle;
 
 const DETAIL_VORBIS_TABLE_LIMIT: i64 = 4194304;
 

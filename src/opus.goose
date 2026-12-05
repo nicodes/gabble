@@ -5,7 +5,7 @@ import binary;
 import math;
 import std;
 
-namespace splash;
+namespace riffle;
 
 struct DetailOpusReader {
     ogg:      DetailOggReader = DetailOggReader {},

@@ -1,6 +1,6 @@
 import std;
 
-namespace splash;
+namespace riffle;
 
 struct DetailOpusPacket {
     configuration: i64     = 0,

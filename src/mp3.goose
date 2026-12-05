@@ -5,7 +5,7 @@ import .mp3_tables;
 import math;
 import std;
 
-namespace splash;
+namespace riffle;
 
 struct DetailMp3Header {
     bytes:      i64  = 0,

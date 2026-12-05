@@ -2,7 +2,7 @@ import .mp3_pcm;
 import binary;
 import std;
 
-namespace splash;
+namespace riffle;
 
 struct DetailMp3Reader {
     metadata:    AudioInfo    = AudioInfo {},
