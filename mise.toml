@@ -44,8 +44,12 @@ run = [
 ]
 
 [tasks."test:unit"]
-description = "Check PCM16 and PCM24 decoding, encoding, frame reads, and the offline mixer"
-run = ["goose run --offline --debug tests/codec.goose", "goose run --offline --debug tests/playback.goose"]
+description = "Check audio decoding, lossless export, frame reads, and the offline mixer"
+run = [
+    "goose run --offline --debug tests/codec.goose",
+    "goose run --offline --debug tests/formats.goose",
+    "goose run --offline --debug tests/playback.goose",
+]
 
 [tasks."test:security"]
 description = "Check malformed WAV boundaries, unsupported formats, and size limits"

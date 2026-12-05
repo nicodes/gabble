@@ -14,6 +14,14 @@ enum ErrorKind {
     InvalidBuffer,
     InvalidClip,
     Playback,
+    UnknownFormat,
+    InvalidFlac,
+    InvalidMp3,
+    InvalidOgg,
+    InvalidVorbis,
+    InvalidM4a,
+    InvalidOpus,
+    UnsupportedCodec,
 }
 
 struct Error {
@@ -37,6 +45,14 @@ fn format(out: u8[>..]&, error: Error) {
         InvalidBuffer => "output buffer needs complete frames",
         InvalidClip => "invalid PCM clip",
         Playback => "could not create sound",
+        UnknownFormat => "unrecognized audio format",
+        InvalidFlac => "invalid FLAC",
+        InvalidMp3 => "invalid MP3",
+        InvalidOgg => "invalid Ogg stream",
+        InvalidVorbis => "invalid Vorbis",
+        InvalidM4a => "invalid M4A",
+        InvalidOpus => "invalid Opus",
+        UnsupportedCodec => "unsupported audio codec",
     };
     ::format(out, message);
     if error.byte_offset >= 0 { ::format(out, " at byte ", error.byte_offset); }
