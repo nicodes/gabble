@@ -7,6 +7,7 @@ let WAV = embed_file("fixtures/stereo-pcm16.wav");
 let MP3 = embed_file("fixtures/reference-cue.mp3");
 let VORBIS = embed_file("fixtures/reference-cue.ogg");
 let AAC = embed_file("fixtures/reference-cue.m4a");
+let OPUS = embed_file("fixtures/reference-cue.opus");
 let CUE = embed_file("../examples/cue.wav");
 
 fn expected(frame: i64, channel: i64) -> f32 {
@@ -107,6 +108,18 @@ fn check_lossy(bytes: const u8[:], format: splash::AudioFormat, exact_header: bo
     let metadata, inspected = splash::inspect_audio(bytes);
     assert(inspected.ok() && metadata.format == format);
     assert(metadata.frame_count == (if exact_header { 7200 } else { -1 }));
+    var reader, opened = splash::open_audio(bytes);
+    assert(opened.ok());
+    var buffer: f32[127] = [0.0; 127];
+    var offset: i64      = 0;
+    while true {
+        let count, read_error = reader.read_frames(buffer);
+        assert(read_error.ok());
+        if count == 0 { break; }
+        assert(buffer[..count] == cue.samples[offset..offset + count]);
+        offset += count;
+    }
+    assert(offset == cue.frames());
     let _, limited = splash::decode_audio(bytes, splash::Limits { max_frames: 7199 });
     assert(limited.kind == splash::ErrorKind.TooLarge);
     let _, partial = splash::decode_audio(bytes[..bytes.len - 200]);
@@ -121,5 +134,6 @@ fn main() {
     check_lossy(MP3, splash::AudioFormat.Mp3, true);
     check_lossy(VORBIS, splash::AudioFormat.Vorbis, false);
     check_lossy(AAC, splash::AudioFormat.Aac, true);
+    check_lossy(OPUS, splash::AudioFormat.Opus, false);
     print("Splash audio format checks passed");
 }

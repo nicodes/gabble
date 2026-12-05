@@ -30,6 +30,7 @@ def main():
     parser.add_argument("--mp3", action="store_true", help="Regenerate the MP3 fixture with the lame executable")
     parser.add_argument("--vorbis", action="store_true", help="Regenerate the Vorbis fixture with the oggenc executable")
     parser.add_argument("--aac", action="store_true", help="Regenerate the AAC-LC fixture with ffmpeg")
+    parser.add_argument("--opus", action="store_true", help="Regenerate the CELT Opus fixture with ffmpeg and libopus")
     options = parser.parse_args()
 
     FIXTURES.mkdir(exist_ok=True)
@@ -82,6 +83,12 @@ def main():
         subprocess.run(
             ["ffmpeg", "-loglevel", "error", "-y", "-i", str(cue_path), "-c:a", "aac",
              "-b:a", "80k", "-movflags", "+faststart", str(FIXTURES / "reference-cue.m4a")],
+            check=True,
+        )
+    if options.opus:
+        subprocess.run(
+            ["ffmpeg", "-loglevel", "error", "-y", "-i", str(cue_path), "-c:a", "libopus",
+             "-application", "lowdelay", "-b:a", "64k", str(FIXTURES / "reference-cue.opus")],
             check=True,
         )
 

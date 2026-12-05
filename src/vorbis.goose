@@ -23,25 +23,22 @@ fn detail_vorbis_header(packet: const u8[:], kind: u8) -> bool {
     return packet.len >= 7 && packet[0] == kind && packet[1..7] == "vorbis";
 }
 
-fn detail_open_vorbis(data: const u8[:], reader: DetailVorbisReader&, arena: i64[>..]&) -> Error {
-    var packet: u8[>..] = [];
-    var error = detail_ogg_packet(data, reader.ogg, packet);
-    if !error.ok() { return error; }
-    if !detail_vorbis_header(packet, 1) { return detail_error(ErrorKind.UnknownFormat, 0, "unrecognized Ogg audio codec"); }
-    if packet.len < 30 { return detail_error(ErrorKind.InvalidVorbis, 0, "identification header"); }
-    let version, _ = binary::read_u32le(packet, 7);
-    let rate, _ = binary::read_u32le(packet, 12);
-    let channels = packet[11] as i64;
-    let low = packet[28] & 15;
-    let high = packet[28] >> 4;
+fn detail_open_vorbis(data: const u8[:], ident: const u8[:], reader: DetailVorbisReader&, arena: i64[>..]&) -> Error {
+    if ident.len < 30 { return detail_error(ErrorKind.InvalidVorbis, 0, "identification header"); }
+    let version, _ = binary::read_u32le(ident, 7);
+    let rate, _ = binary::read_u32le(ident, 12);
+    let channels = ident[11] as i64;
+    let low = ident[28] & 15;
+    let high = ident[28] >> 4;
     if version != 0 || rate == 0 || rate > 2147483647 || channels == 0 || channels > 8 ||
-        low < 6 || high < low || high > 13 || (packet[29] & 1) == 0 {
+        low < 6 || high < low || high > 13 || (ident[29] & 1) == 0 {
         return detail_error(ErrorKind.InvalidVorbis, 0, "channel count, rate, or block size");
     }
     reader.setup.channels = channels;
     reader.setup.short_size = (1 as i64) << low;
     reader.setup.long_size = (1 as i64) << high;
-    error = detail_ogg_packet(data, reader.ogg, packet);
+    var packet: u8[>..] = [];
+    var error = detail_ogg_packet(data, reader.ogg, packet);
     if !error.ok() { return error; }
     if !detail_vorbis_header(packet, 3) { return detail_error(ErrorKind.InvalidVorbis, reader.ogg.payload, "comment header"); }
     error = detail_ogg_packet(data, reader.ogg, packet);

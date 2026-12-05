@@ -21,7 +21,7 @@ goose run examples/inspect.goose -- examples/cue.wav copy.wav
 Import Splash from your entry file. Goose fetches the tagged version on the first run. In a game that already has Goose's mixer open, load a sound once, play it when needed, and release it when its asset group unloads.
 
 ```goose
-import splash from "nicodes/splash@v0.0.1";
+import splash from "nicodes/splash@v0.1.0";
 import splash.playback;
 import audio;
 
@@ -45,7 +45,7 @@ Full-clip operations accept `splash::Limits { max_frames: ... }` and default to 
 
 ## Read and write audio files
 
-The format-neutral API on `main` detects WAV, native FLAC, MP3, Ogg Vorbis, and AAC-LC in M4A from the input bytes. Use the same call for a path or choose the byte API for embedded assets.
+Splash detects the audio format from the input bytes. Use `load_audio` for a file path or `decode_audio` for embedded assets.
 
 | Operation | Splash API |
 | --- | --- |
@@ -60,6 +60,7 @@ The format-neutral API on `main` detects WAV, native FLAC, MP3, Ogg Vorbis, and 
 | FLAC | Native FLAC with 4- through 32-bit samples and one to eight channels. Export writes 24-bit PCM with lossless FLAC compression. |
 | MP3 | MPEG-1, MPEG-2, and MPEG-2.5 Layer III at standard bitrates, including Xing/LAME gapless metadata. |
 | Ogg Vorbis | Single-stream Vorbis I with floor type 1 and one to eight channels. |
+| Ogg Opus | Single-stream mono and stereo CELT packets, decoded at 48 kHz with pre-skip and end trimming. |
 | M4A | Mono and stereo AAC-LC with 1,024-sample frames in nonfragmented files. |
 
 The stored float samples can represent source PCM exactly up to 24 bits. Goose playback accepts mono and stereo clips at 8,000 through 192,000 Hz.
@@ -74,4 +75,4 @@ mise run build
 mise run test
 ```
 
-The build verifies native executables in `.artifacts/build`. The tests cover codec and malformed-input cases, offline playback, atomic writes, and independent package consumers.
+The build verifies native executables in `.artifacts/build`. The tests cover codec and malformed-input cases, offline playback, atomic writes, and independent package consumers. [Third-party notices](THIRD_PARTY_NOTICES.txt)

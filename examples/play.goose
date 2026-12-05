@@ -6,7 +6,7 @@ import os;
 fn run() -> i32 {
     let arguments = args();
     guard arguments.len == 2 else {
-        write_stderr("usage: goose run examples/play.goose -- effect.wav\n");
+        write_stderr("usage: goose run examples/play.goose -- audio-file\n");
         return 2;
     }
     let path = arguments[1];

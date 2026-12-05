@@ -4,6 +4,7 @@ import .flac;
 import .flac_write;
 import .format;
 import .mp3_reader;
+import .opus;
 import .vorbis;
 import os;
 import std;
@@ -19,6 +20,7 @@ struct AudioReader {
     detail_vorbis:    DetailVorbisReader = DetailVorbisReader {},
     detail_flac:      DetailFlacReader   = DetailFlacReader {},
     detail_aac:       DetailAacReader    = DetailAacReader {},
+    detail_opus:      DetailOpusReader   = DetailOpusReader {},
     detail_workspace: i64[>..]           = [],
 }
 
@@ -43,9 +45,21 @@ fn open_audio(bytes: const u8[:]) -> AudioReader, Error {
         return result, Error {};
     }
     if signature == "OggS" {
-        let error = detail_open_vorbis(bytes, result.detail_vorbis, result.detail_workspace);
-        if !error.ok() { return result, error; }
-        result.detail_info = result.detail_vorbis.metadata;
+        var ogg = DetailOggReader {};
+        var ident: u8[>..] = [];
+        let header_error = detail_ogg_packet(bytes, ogg, ident);
+        if !header_error.ok() { return result, header_error; }
+        if detail_vorbis_header(ident, 1) {
+            result.detail_vorbis.ogg = ogg;
+            let error = detail_open_vorbis(bytes, ident, result.detail_vorbis, result.detail_workspace);
+            if !error.ok() { return result, error; }
+            result.detail_info = result.detail_vorbis.metadata;
+        } else if ident.len >= 8 && ident[..8] == "OpusHead" {
+            result.detail_opus.ogg = ogg;
+            let error = detail_open_opus(bytes, ident, result.detail_opus);
+            if !error.ok() { return result, error; }
+            result.detail_info = AudioInfo { AudioFormat.Opus, 48000, result.detail_opus.channels, 0, -1 };
+        } else { return result, detail_error(ErrorKind.UnknownFormat, 0, "unrecognized Ogg audio codec"); }
         result.detail_bytes = bytes;
         return result, Error {};
     }
@@ -88,6 +102,7 @@ fn read_frames(reader: AudioReader&, out: f32[:]) -> i64, Error {
     else if reader.detail_info.format == AudioFormat.Mp3 { count, error = detail_read_mp3(reader.detail_bytes, reader.detail_mp3, out); }
     else if reader.detail_info.format == AudioFormat.Vorbis { count, error = detail_read_vorbis(reader.detail_bytes, reader.detail_vorbis, reader.detail_workspace, out); }
     else if reader.detail_info.format == AudioFormat.Aac { count, error = detail_read_aac(reader.detail_bytes, reader.detail_aac, out); }
+    else if reader.detail_info.format == AudioFormat.Opus { count, error = detail_read_opus(reader.detail_bytes, reader.detail_opus, out); }
     else { error = detail_error(ErrorKind.UnknownFormat); }
     if error.kind != ErrorKind.InvalidBuffer { reader.detail_error = error; }
     return count, error;
@@ -133,7 +148,8 @@ fn encode_audio(clip: const Clip&, format: AudioFormat, limits: Limits = Limits 
         return bytes, error;
     }
     var bytes: u8[>..] = [];
-    return bytes, detail_error(ErrorKind.UnknownFormat);
+    if limits.max_frames < 0 { return bytes, detail_error(ErrorKind.InvalidLimit); }
+    return bytes, detail_error(ErrorKind.UnsupportedCodec, -1, "encoding target");
 }
 
 fn save_audio(path: const u8[:], clip: const Clip&, format: AudioFormat, limits: Limits = Limits {}) -> Error {

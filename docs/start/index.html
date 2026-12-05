@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Read and write WAV audio in Goose and load sounds into the bundled Goose mixer.">
+  <meta name="description" content="Read common audio formats in Goose, export WAV and FLAC, and load sounds into the bundled Goose mixer.">
   <meta name="theme-color" content="#101419">
   <meta property="og:title" content="Quickstart · Splash">
-  <meta property="og:description" content="Read and write WAV audio in Goose and load sounds into the bundled Goose mixer.">
+  <meta property="og:description" content="Read common audio formats in Goose, export WAV and FLAC, and load sounds into the bundled Goose mixer.">
 
   <title>Quickstart · Splash</title>
   <link rel="canonical" href="https://nicodes.github.io/splash/start/">
@@ -40,20 +40,21 @@
 </section>
 <section>
   <h2 id="inspect">Inspect a WAV</h2>
-  <p>Save <a href="../assets/inspect.goose" download>inspect.goose</a> and <a href="../assets/cue.wav" download>cue.wav</a> in the same directory. The example embeds the WAV at compile time and reads its metadata with <code>open_wav</code>.</p>
-  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>inspect.goose</strong><button type="button" class="copy" data-copy aria-label="Copy inspect.goose" hidden></button></div><pre tabindex="0"><code>import splash from "nicodes/splash@v0.0.1";
+  <p>Save <a href="../assets/inspect.goose" download>inspect.goose</a> and <a href="../assets/cue.wav" download>cue.wav</a> in the same directory. The example embeds the file at compile time. <code>open_audio</code> detects its format from the contents.</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>inspect.goose</strong><button type="button" class="copy" data-copy aria-label="Copy inspect.goose" hidden></button></div><pre tabindex="0"><code>import splash from "nicodes/splash@v0.1.0";
 import os;
 
 fn main() {
-    let reader, err = splash::open_wav(embed_file("cue.wav"));
+    let reader, err = splash::open_audio(embed_file("cue.wav"));
     guard err.ok() else { write_stderr(str(err, "\n")); exit(1); }
     let info = reader.info();
     print(info.frame_count, " frames at ", info.sample_rate, " Hz");
-    print(info.channels, " channel(s), ", info.encoding);
+    print(info.channels, " channel(s), ", info.format);
 }</code></pre></div>
-  <p>The first run fetches <a href="https://github.com/nicodes/splash/tree/v0.0.1">Splash v0.0.1</a>. After that, you can run <code>goose run --offline inspect.goose</code>.</p>
+  <p>The first run fetches <a href="https://github.com/nicodes/splash/tree/v0.1.0">Splash v0.1.0</a>. After that, you can run <code>goose run --offline inspect.goose</code>.</p>
   <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run inspect.goose</code><button type="button" class="copy" data-copy aria-label="Copy launch command" hidden></button></figcaption><pre>7200 frames at 48000 Hz
-1 channel(s), WavEncoding.Pcm16</pre></figure>
+1 channel(s), AudioFormat.Wav</pre></figure>
+  <p>Point <code>embed_file</code> at another <a href="../docs/#formats">supported audio file</a> to inspect it with the same code.</p>
 </section>
 <section>
   <h2 id="play">Play the sample</h2>
