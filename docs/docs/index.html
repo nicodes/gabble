@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Read and write WAV audio in Goose and load sounds into the bundled Goose mixer.">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Docs · Splash">
+  <meta property="og:description" content="Read and write WAV audio in Goose and load sounds into the bundled Goose mixer.">
+
+  <title>Docs · Splash</title>
+  <link rel="canonical" href="https://nicodes.github.io/splash/docs/">
+
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../" aria-label="Splash home"><span class="brand-icon" aria-hidden="true">S</span>Splash</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../docs/" aria-current="page">Docs</a><a href="https://github.com/nicodes/splash">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>WAV</summary><div class="on-page-subsections" role="group" aria-label="WAV topics"><a href="#wav">Formats</a>
+<a href="#reader">Inspect and read frames</a>
+<a href="#clips">Decode an owned clip</a>
+<a href="#export">Export audio</a></div></details>
+      <details open><summary>Playback</summary><div class="on-page-subsections" role="group" aria-label="Playback topics"><a href="#playback">Load a reusable sound</a>
+<a href="#mixer">Manage the mixer</a></div></details>
+      <details open><summary>Limits and errors</summary><div class="on-page-subsections" role="group" aria-label="Limits and errors topics"><a href="#handling">Frame limits</a>
+<a href="#errors">Check results</a></div></details>
+    </nav>
+  </aside>
+  <article class="article">
+    <h1 class="visually-hidden">Docs</h1>
+<section>
+  <h2 id="wav">WAV</h2>
+  <h3 id="formats">Formats</h3>
+  <p>Splash reads mono and stereo little-endian RIFF/WAVE with signed 16-bit or 24-bit PCM. It also reads the corresponding PCM extensible format when the valid bits match the container width and the channel mask is unspecified, front-center mono, or front-left and front-right stereo. Splash writes mono and stereo PCM16 WAV.</p>
+  <p>Both the WAV codec and the playback adapter are written in Goose. The codec uses the Goose standard library. The playback adapter calls Goose’s bundled <code>audio</code> module.</p>
+  <h3 id="reader">Inspect and read frames</h3>
+  <dl>
+    <dt><code>open_wav(bytes: const u8[:]) -&gt; WavReader, Error</code></dt>
+    <dd>Validate WAV bytes and open a reader at the first frame. Keep the bytes alive and unchanged while using the reader.</dd>
+    <dt><code>reader.info() -&gt; WavInfo</code></dt>
+    <dd>Get <code>sample_rate</code> in Hz, <code>channels</code>, <code>encoding</code> (<code>Pcm16</code> or <code>Pcm24</code>), and <code>frame_count</code>.</dd>
+    <dt><code>reader.read_frames(out: f32[:]) -&gt; i64, Error</code></dt>
+    <dd>Fill the caller’s buffer with normalized interleaved samples and advance the reader. Returns the number of frames written. One stereo frame uses two buffer entries, left then right. Use a nonempty buffer whose length is a multiple of the channel count. A successful read returning zero frames marks the end. Entries after the last returned frame keep their previous values.</dd>
+  </dl>
+  <h3 id="clips">Decode an owned clip</h3>
+  <p><code>decode_wav(bytes, limits)</code> and <code>load_wav(path, limits)</code> return <code>Clip, Error</code>. A <code>Clip</code> owns its interleaved <code>f32[&gt;..]</code> sample buffer and carries <code>sample_rate</code> and <code>channels</code>. Use <code>clip.frames()</code> to get its frame count. Decoded samples range from −1 inclusive to 1 exclusive.</p>
+  <h3 id="export">Export audio</h3>
+  <p><code>encode_wav(clip, limits)</code> returns <code>u8[&gt;..], Error</code>. <code>save_wav(path, clip, limits)</code> writes the WAV atomically and returns <code>Error</code>. Both write PCM16 using the clip’s sample rate and channel count. Supply whole frames and finite samples between −1 and 1 inclusive.</p>
+</section>
+<section>
+  <h2 id="playback">Playback</h2>
+  <h3 id="sounds">Load a reusable sound</h3>
+  <p>Use the Splash import shown in the <a href="../start/#inspect">Quickstart</a>, then add <code>import splash.playback;</code> and <code>import audio;</code>. <code>splash::load_sound(path, limits)</code> reads a file and <code>splash::decode_sound(bytes, limits)</code> accepts in-memory WAV bytes. Both return <code>audio::Sound, splash::Error</code> and accept nonempty clips at 8,000 through 192,000 Hz.</p>
+  <h3 id="mixer">Manage the mixer</h3>
+  <ol>
+    <li>Open Goose’s mixer with <code>audio::open()</code> once for your application.</li>
+    <li>Load each sound on the main thread and retain the sound handle for reuse.</li>
+    <li>Call <code>audio::play(sound)</code> to start a voice. Keep the returned voice handle when you need to control that instance.</li>
+    <li>Call <code>audio::release_sound(sound)</code> when the asset unloads and <code>audio::close()</code> when the application is done with the mixer. Releasing a sound also stops its active voices.</li>
+  </ol>
+  <p>Use <code>audio::open_offline()</code> and <code>audio::render(out)</code> for tests that drive the mixer without opening an audio device. See the <a href="https://github.com/nicodes/splash/blob/main/examples/play.goose">playback example</a> for the main-thread setup and teardown.</p>
+</section>
+<section>
+  <h2 id="handling">Limits and errors</h2>
+  <h3 id="frame-limits">Frame limits</h3>
+  <p>Whole-clip operations accept optional <code>splash::Limits { max_frames: ... }</code> and default to 2,000,000 frames. Path loaders read the entire file before applying the frame limit. For a byte limit, read the file into a bounded buffer in your application and pass it to <code>open_wav</code>, <code>decode_wav</code>, or <code>decode_sound</code>.</p>
+  <h3 id="errors">Check results</h3>
+  <p>Check <code>err.ok()</code> before using the returned value. <code>err.kind</code> is a <code>splash::ErrorKind</code> you can branch on. <code>err.byte_offset</code> is a zero-based WAV offset when available and <code>-1</code> otherwise. <code>str(err)</code> formats the error, offset, and any additional detail.</p>
+</section>
+
+  </article>
+</div>
+  </main>
+</body>
+</html>

@@ -2,6 +2,10 @@
 
 Splash reads and writes WAV audio in Goose. Decode a clip for processing, read individual frames into a buffer, or load a reusable sound into Goose's bundled mixer.
 
+The codec and playback adapter are written entirely in Goose. Playback uses Goose's bundled `audio` module.
+
+[Quickstart and API docs](https://nicodes.github.io/splash/)
+
 ## Try the examples
 
 Use [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4) or a compatible later compiler.
