@@ -1,4 +1,4 @@
-import splash from "nicodes/splash@905cfb8cfa44174aa8f4e9fab7866ad71fd8d4f3";
+import splash from "nicodes/splash@v0.0.1";
 import os;
 
 fn main() {

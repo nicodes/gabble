@@ -18,10 +18,10 @@ goose run examples/inspect.goose -- examples/cue.wav copy.wav
 
 ## Use Splash in an application
 
-Import Splash from your entry file. The relative path points to a sibling checkout. In a game that already has Goose's mixer open, load a sound once, play it when needed, and release it when its asset group unloads.
+Import Splash from your entry file. Goose fetches the tagged version on the first run. In a game that already has Goose's mixer open, load a sound once, play it when needed, and release it when its asset group unloads.
 
 ```goose
-import splash from "../splash";
+import splash from "nicodes/splash@v0.0.1";
 import splash.playback;
 import audio;
 
