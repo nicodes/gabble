@@ -1,4 +1,4 @@
-namespace splash;
+namespace riffle;
 
 // ISO Layer III tables in the scalar lookup layout of minimp3 (CC0).
 // https://github.com/lieff/minimp3/tree/48e3a085f0e1a99446b34614e1e7f17f09dc2e82

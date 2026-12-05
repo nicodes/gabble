@@ -2,7 +2,7 @@ import .errors;
 import binary;
 import std;
 
-namespace splash;
+namespace riffle;
 
 struct DetailOggReader {
     next:           i64  = 0,

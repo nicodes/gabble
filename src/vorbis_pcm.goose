@@ -2,7 +2,7 @@ import .vorbis_setup;
 import math;
 import std;
 
-namespace splash;
+namespace riffle;
 
 fn detail_vorbis_floor_packet(bits: DetailLsbReader&, floor: const DetailVorbisFloor&, setup: const DetailVorbisSetup&, arena: const i64[:], y: i16[:]) -> bool, bool {
     if detail_lsb(bits, 1) == 0 { return false, !bits.ended; }

@@ -1,8 +1,8 @@
-import .splash;
+import .riffle;
 import audio;
 import std;
 
-namespace splash;
+namespace riffle;
 
 fn detail_create_sound(clip: const Clip&, error: Error) -> audio::Sound, Error {
     if !error.ok() { return audio::Sound { id: 0 }, error; }

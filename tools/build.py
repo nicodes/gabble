@@ -17,10 +17,10 @@ def build(source, output):
 
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="splash-build-", dir=ARTIFACTS) as scratch:
+    with tempfile.TemporaryDirectory(prefix="riffle-build-", dir=ARTIFACTS) as scratch:
         stage = Path(scratch)
-        inspect = stage / f"splash-inspect{EXE}"
-        play = stage / f"splash-play{EXE}"
+        inspect = stage / f"riffle-inspect{EXE}"
+        play = stage / f"riffle-play{EXE}"
         build("examples/inspect.goose", inspect)
         build("examples/play.goose", play)
 
@@ -35,7 +35,7 @@ def main():
 
         inspect.replace(OUTPUT / inspect.name)
         play.replace(OUTPUT / play.name)
-    print(f"Built and verified Splash examples in {OUTPUT}")
+    print(f"Built and verified Riffle examples in {OUTPUT}")
 
 
 if __name__ == "__main__":

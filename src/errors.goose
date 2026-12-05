@@ -1,6 +1,6 @@
 import std;
 
-namespace splash;
+namespace riffle;
 
 enum ErrorKind {
     Ok,

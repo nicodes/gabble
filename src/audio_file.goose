@@ -9,7 +9,7 @@ import .vorbis;
 import os;
 import std;
 
-namespace splash;
+namespace riffle;
 
 struct AudioReader {
     detail_info:      AudioInfo          = AudioInfo {},

@@ -3,7 +3,7 @@ import .mp3_tables;
 import math;
 import std;
 
-namespace splash;
+namespace riffle;
 
 struct DetailMp3Dsp {
     long_basis:    f32[18][36] = [[0.0; 18]; 36],

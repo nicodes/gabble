@@ -1,5 +1,5 @@
-import splash from "..";
-import splash.playback;
+import riffle from "..";
+import riffle.playback;
 import audio;
 import os;
 
@@ -13,7 +13,7 @@ fn run() -> i32 {
 
     guard audio::open() else { write_stderr(str(audio::error(), "\n")); return 1; }
     defer audio::close();
-    let sound, error = splash::load_sound(path);
+    let sound, error = riffle::load_sound(path);
     guard error.ok() else { write_stderr(str(path, ": ", error, "\n")); return 1; }
     defer audio::release_sound(sound);
     let voice = audio::play(sound);

@@ -1,7 +1,7 @@
 import .ogg;
 import std;
 
-namespace splash;
+namespace riffle;
 
 // RFC 6716 section 4.1. Entropy symbols occupy the front of the frame
 // and independent raw bits are read least-significant-bit first from the tail.

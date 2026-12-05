@@ -1,10 +1,10 @@
-# Splash
+# Riffle
 
-Splash reads and writes audio files in Goose. Decode a clip for processing, read frames into a caller-owned buffer, or load a reusable sound into Goose's bundled mixer.
+Riffle reads and writes audio files in Goose. Decode a clip for processing, read frames into a caller-owned buffer, or load a reusable sound into Goose's bundled mixer.
 
 The codec and playback adapter are written entirely in Goose. Playback uses Goose's bundled `audio` module.
 
-[Quickstart and API docs](https://nicodes.github.io/splash/)
+[Quickstart and API docs](https://nicodes.github.io/riffle/)
 
 ## Try the examples
 
@@ -16,38 +16,38 @@ goose run examples/play.goose -- examples/cue.wav
 goose run examples/inspect.goose -- examples/cue.wav copy.wav
 ```
 
-## Use Splash in an application
+## Use Riffle in an application
 
-Import Splash from your entry file. Goose fetches the tagged version on the first run. In a game that already has Goose's mixer open, load a sound once, play it when needed, and release it when its asset group unloads.
+Import Riffle from your entry file. Goose fetches the tagged version on the first run. In a game that already has Goose's mixer open, load a sound once, play it when needed, and release it when its asset group unloads.
 
 ```goose
-import splash from "nicodes/splash@v0.1.0";
-import splash.playback;
+import riffle from "nicodes/riffle@v0.2.0";
+import riffle.playback;
 import audio;
 
-fn load_effect(path: const u8[:]) -> audio::Sound, splash::Error {
-    return splash::load_sound(path);
+fn load_effect(path: const u8[:]) -> audio::Sound, riffle::Error {
+    return riffle::load_sound(path);
 }
 ```
 
 Call `audio::play(sound)` to start a voice and `audio::release_sound(sound)` when the asset unloads. The [playback example](examples/play.goose) shows the full mixer lifecycle. Use `decode_sound(bytes)` for assets already in memory, including bytes from `embed_file`. Call the sound loaders on the main thread with the mixer open.
 
-| Operation | Splash API |
+| Operation | Riffle API |
 | --- | --- |
 | Load an owned clip | `load_wav(path)` or `decode_wav(bytes)` returns `Clip, Error`. |
 | Inspect or read frames | `open_wav(bytes)` returns `WavReader, Error`. Use `reader.info()` and `reader.read_frames(out)`. The reader borrows the input bytes. |
 | Export PCM16 WAV | `encode_wav(clip)` returns `u8[>..], Error`. `save_wav(path, clip)` writes atomically and returns `Error`. |
-| Load for playback | `load_sound(path)` or `decode_sound(bytes)` returns `audio::Sound, Error`. Import `splash.playback` for these calls. |
+| Load for playback | `load_sound(path)` or `decode_sound(bytes)` returns `audio::Sound, Error`. Import `riffle.playback` for these calls. |
 
-Check `err.ok()` before using a result. `str(err)` includes a useful byte offset or detail when available. Splash reads mono and stereo PCM16 and PCM24 WAVs, including the corresponding PCM extensible formats. A `Clip` owns interleaved `f32` samples and preserves the source sample rate and channel count. `clip.frames()` and `reader.read_frames(out)` count frames. One stereo frame uses two entries in the sample buffer. The reader receives whole-frame buffers and leaves any unused portion unchanged.
+Check `err.ok()` before using a result. `str(err)` includes a useful byte offset or detail when available. Riffle reads mono and stereo PCM16 and PCM24 WAVs, including the corresponding PCM extensible formats. A `Clip` owns interleaved `f32` samples and preserves the source sample rate and channel count. `clip.frames()` and `reader.read_frames(out)` count frames. One stereo frame uses two entries in the sample buffer. The reader receives whole-frame buffers and leaves any unused portion unchanged.
 
-Full-clip operations accept `splash::Limits { max_frames: ... }` and default to 2,000,000 frames. The path loaders read the entire file before applying the frame limit. For large or untrusted input, read into a bounded buffer in the caller and use the byte APIs.
+Full-clip operations accept `riffle::Limits { max_frames: ... }` and default to 2,000,000 frames. The path loaders read the entire file before applying the frame limit. For large or untrusted input, read into a bounded buffer in the caller and use the byte APIs.
 
 ## Read and write audio files
 
-Splash detects the audio format from the input bytes. Use `load_audio` for a file path or `decode_audio` for embedded assets.
+Riffle detects the audio format from the input bytes. Use `load_audio` for a file path or `decode_audio` for embedded assets.
 
-| Operation | Splash API |
+| Operation | Riffle API |
 | --- | --- |
 | Inspect audio | `inspect_audio(bytes)` returns `AudioInfo, Error` with the detected format, sample rate, channel count, source bit depth, and frame count. A frame count of `-1` means the length is unknown at open. Lossy codecs report a source bit depth of zero. |
 | Read frames | `open_audio(bytes)` returns `AudioReader, Error`. Keep the input bytes alive and call `reader.read_frames(out)` repeatedly with a buffer that holds whole interleaved frames. |
