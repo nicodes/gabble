@@ -1,0 +1,50 @@
+import std;
+
+namespace splash;
+
+enum ErrorKind {
+    Ok,
+    FileRead,
+    FileWrite,
+    InvalidWav,
+    UnsupportedFormat,
+    Truncated,
+    InvalidLimit,
+    TooLarge,
+    InvalidBuffer,
+    InvalidClip,
+    Playback,
+}
+
+struct Error {
+    kind:        ErrorKind = ErrorKind.Ok,
+    byte_offset: i64       = -1,
+    detail:      u8[..128] = [],
+}
+
+fn ok(error: Error) -> bool { return error.kind == ErrorKind.Ok; }
+
+fn format(out: u8[>..]&, error: Error) {
+    let message = match error.kind {
+        Ok => "ok",
+        FileRead => "could not read WAV file",
+        FileWrite => "could not write WAV file",
+        InvalidWav => "invalid WAV",
+        UnsupportedFormat => "unsupported WAV format",
+        Truncated => "truncated WAV",
+        InvalidLimit => "frame limit must be nonnegative",
+        TooLarge => "WAV exceeds size limit",
+        InvalidBuffer => "output buffer needs complete frames",
+        InvalidClip => "invalid PCM clip",
+        Playback => "could not create sound",
+    };
+    ::format(out, message);
+    if error.byte_offset >= 0 { ::format(out, " at byte ", error.byte_offset); }
+    if error.detail.len > 0 { ::format(out, " (", error.detail, ")"); }
+}
+
+fn detail_error(kind: ErrorKind, byte_offset: i64 = -1, detail: const u8[:] = "") -> Error {
+    var error = Error { kind, byte_offset, .. };
+    error.detail.append(detail[..min(detail.len, error.detail.cap)]);
+    return error;
+}
