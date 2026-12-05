@@ -1,6 +1,6 @@
 # Splash
 
-Splash reads and writes WAV audio in Goose. Decode a clip for processing, read individual frames into a buffer, or load a reusable sound into Goose's bundled mixer.
+Splash reads and writes audio files in Goose. Decode a clip for processing, read frames into a caller-owned buffer, or load a reusable sound into Goose's bundled mixer.
 
 The codec and playback adapter are written entirely in Goose. Playback uses Goose's bundled `audio` module.
 
@@ -30,7 +30,7 @@ fn load_effect(path: const u8[:]) -> audio::Sound, splash::Error {
 }
 ```
 
-Call `audio::play(sound)` to start a voice and `audio::release_sound(sound)` when the asset unloads. The [playback example](examples/play.goose) shows the full mixer lifecycle. Use `decode_sound(bytes)` for a WAV already in memory, including bytes from `embed_file`. Call the sound loaders on the main thread with the mixer open.
+Call `audio::play(sound)` to start a voice and `audio::release_sound(sound)` when the asset unloads. The [playback example](examples/play.goose) shows the full mixer lifecycle. Use `decode_sound(bytes)` for assets already in memory, including bytes from `embed_file`. Call the sound loaders on the main thread with the mixer open.
 
 | Operation | Splash API |
 | --- | --- |
@@ -42,6 +42,19 @@ Call `audio::play(sound)` to start a voice and `audio::release_sound(sound)` whe
 Check `err.ok()` before using a result. `str(err)` includes a useful byte offset or detail when available. Splash reads mono and stereo PCM16 and PCM24 WAVs, including the corresponding PCM extensible formats. A `Clip` owns interleaved `f32` samples and preserves the source sample rate and channel count. `clip.frames()` and `reader.read_frames(out)` count frames. One stereo frame uses two entries in the sample buffer. The reader receives whole-frame buffers and leaves any unused portion unchanged.
 
 Full-clip operations accept `splash::Limits { max_frames: ... }` and default to 2,000,000 frames. The path loaders read the entire file before applying the frame limit. For large or untrusted input, read into a bounded buffer in the caller and use the byte APIs.
+
+## Read and write audio files
+
+The format-neutral API on `main` detects WAV, native FLAC, and MP3 from the input bytes. Use the same call for a path or choose the byte API for embedded assets.
+
+| Operation | Splash API |
+| --- | --- |
+| Inspect audio | `inspect_audio(bytes)` returns `AudioInfo, Error` with the detected format, sample rate, channel count, source bit depth, and frame count. A frame count of `-1` means the file does not declare its length. |
+| Read frames | `open_audio(bytes)` returns `AudioReader, Error`. Keep the input bytes alive and call `reader.read_frames(out)` repeatedly with a buffer that holds whole interleaved frames. |
+| Decode a clip | `load_audio(path)` or `decode_audio(bytes)` returns an owned `Clip, Error`. |
+| Export a clip | `encode_audio(clip, format)` returns `u8[>..], Error`. `save_audio(path, clip, format)` writes atomically. Select `AudioFormat.Wav` or `AudioFormat.Flac`. |
+
+Native FLAC decoding supports 4- through 32-bit samples and one to eight channels. FLAC export writes 24-bit PCM with lossless FLAC compression. The stored float samples can represent source PCM exactly up to 24 bits. MP3 import supports MPEG-1, MPEG-2, and MPEG-2.5 Layer III at standard bitrates, including Xing/LAME gapless metadata. Goose playback accepts mono and stereo clips at 8,000 through 192,000 Hz.
 
 ## Build and check
 

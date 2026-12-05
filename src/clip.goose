@@ -17,7 +17,7 @@ struct Limits { max_frames: i64 = 2000000 }
 const DETAIL_MAX_RIFF_SIZE: i64 = 4294967295;
 
 fn frames(clip: const Clip&) -> i64 {
-    if clip.channels < 1 || clip.channels > 2 || clip.samples.len % clip.channels != 0 { return 0; }
+    if clip.channels < 1 || clip.samples.len % clip.channels != 0 { return 0; }
     return clip.samples.len / clip.channels;
 }
 
@@ -47,6 +47,13 @@ fn load_wav(path: const u8[:], limits: Limits = Limits {}) -> Clip, Error {
     return decode_wav(bytes, limits);
 }
 
+fn detail_valid_samples(samples: const f32[:]) -> bool {
+    for sample in samples {
+        if !is_finite(sample) || sample < -1.0 || sample > 1.0 { return false; }
+    }
+    return true;
+}
+
 fn encode_wav(clip: const Clip&, limits: Limits = Limits {}) -> u8[>..], Error {
     var out: u8[>..] = [];
     if limits.max_frames < 0 { return out, detail_error(ErrorKind.InvalidLimit); }
@@ -59,10 +66,8 @@ fn encode_wav(clip: const Clip&, limits: Limits = Limits {}) -> u8[>..], Error {
     if clip.frames() > limits.max_frames || clip.samples.len > (DETAIL_MAX_RIFF_SIZE - 36) / 2 || byte_rate > DETAIL_MAX_RIFF_SIZE {
         return out, detail_error(ErrorKind.TooLarge);
     }
-    for sample in clip.samples {
-        if !is_finite(sample) || sample < -1.0 || sample > 1.0 {
-            return out, detail_error(ErrorKind.InvalidClip, -1, "samples must be finite and within [-1, 1]");
-        }
+    if !detail_valid_samples(clip.samples) {
+        return out, detail_error(ErrorKind.InvalidClip, -1, "samples must be finite and within [-1, 1]");
     }
 
     let data_size = clip.samples.len * 2;

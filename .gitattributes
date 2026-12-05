@@ -1,2 +1,4 @@
 *.goose text eol=lf
 *.wav binary
+*.flac binary
+*.mp3 binary
