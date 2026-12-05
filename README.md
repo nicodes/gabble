@@ -1,1 +1,52 @@
-# splash
+# Splash
+
+Splash reads and writes WAV audio in Goose. Decode a clip for processing, read individual frames into a buffer, or load a reusable sound into Goose's bundled mixer.
+
+## Try the examples
+
+Use [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4) or a compatible later compiler.
+
+```sh
+goose run examples/inspect.goose -- examples/cue.wav
+goose run examples/play.goose -- examples/cue.wav
+goose run examples/inspect.goose -- examples/cue.wav copy.wav
+```
+
+## Use Splash in an application
+
+Import Splash from your entry file. The relative path points to a sibling checkout. In a game that already has Goose's mixer open, load a sound once, play it when needed, and release it when its asset group unloads.
+
+```goose
+import splash from "../splash";
+import splash.playback;
+import audio;
+
+fn load_effect(path: const u8[:]) -> audio::Sound, splash::Error {
+    return splash::load_sound(path);
+}
+```
+
+Call `audio::play(sound)` to start a voice and `audio::release_sound(sound)` when the asset unloads. The [playback example](examples/play.goose) shows the full mixer lifecycle. Use `decode_sound(bytes)` for a WAV already in memory, including bytes from `embed_file`. Call the sound loaders on the main thread with the mixer open.
+
+| Operation | Splash API |
+| --- | --- |
+| Load an owned clip | `load_wav(path)` or `decode_wav(bytes)` returns `Clip, Error`. |
+| Inspect or read frames | `open_wav(bytes)` returns `WavReader, Error`. Use `reader.info()` and `reader.read_frames(out)`. The reader borrows the input bytes. |
+| Export PCM16 WAV | `encode_wav(clip)` returns `u8[>..], Error`. `save_wav(path, clip)` writes atomically and returns `Error`. |
+| Load for playback | `load_sound(path)` or `decode_sound(bytes)` returns `audio::Sound, Error`. Import `splash.playback` for these calls. |
+
+Check `err.ok()` before using a result. `str(err)` includes a useful byte offset or detail when available. Splash reads mono and stereo PCM16 and PCM24 WAVs, including the corresponding PCM extensible formats. A `Clip` owns interleaved `f32` samples and preserves the source sample rate and channel count. `clip.frames()` and `reader.read_frames(out)` count frames. One stereo frame uses two entries in the sample buffer. The reader receives whole-frame buffers and leaves any unused portion unchanged.
+
+Full-clip operations accept `splash::Limits { max_frames: ... }` and default to 2,000,000 frames. The path loaders read the entire file before applying the frame limit. For large or untrusted input, read into a bounded buffer in the caller and use the byte APIs.
+
+## Build and check
+
+Use Mise 2026.11.7 or later to install the pinned development tools. The native example build also uses the platform C toolchain supported by Goose.
+
+```sh
+mise run setup
+mise run build
+mise run test
+```
+
+The build verifies native executables in `.artifacts/build`. The tests cover codec and malformed-input cases, offline playback, atomic writes, and independent package consumers.

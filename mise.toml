@@ -1,0 +1,56 @@
+min_version = "2026.11.7"
+
+[tools]
+"github:aardappel/goose" = "2026.4"
+python = "3.13.11"
+
+[settings]
+lockfile = true
+lockfile_platforms = ["linux-x64", "macos-arm64", "macos-x64", "windows-x64"]
+task.run_auto_install = false
+
+[env]
+GOOSE_HOME = "{{config_root}}/.artifacts/goose"
+PYTHONUTF8 = "1"
+PYTHONDONTWRITEBYTECODE = "1"
+
+[tasks.help]
+description = "List the implemented tasks"
+run = "mise tasks ls"
+
+[tasks.setup]
+description = "Install the pinned Goose compiler and Python tooling"
+run = "mise install --locked"
+
+[tasks.build]
+description = "Build and verify the native WAV inspection and playback examples"
+run = "python tools/build.py"
+
+[tasks.test]
+description = "Run the formatting, codec, playback, input validation, and consumer checks"
+run = [
+    { task = "test:lint" },
+    { task = "test:unit" },
+    { task = "test:security" },
+    { task = "test:integration" },
+]
+
+[tasks."test:lint"]
+description = "Check Goose source formatting and package entry points"
+run = [
+    "goose format --check .",
+    "goose check --offline splash.goose",
+    "goose check --offline playback.goose",
+]
+
+[tasks."test:unit"]
+description = "Check PCM16 and PCM24 decoding, encoding, frame reads, and the offline mixer"
+run = ["goose run --offline --debug tests/codec.goose", "goose run --offline --debug tests/playback.goose"]
+
+[tasks."test:security"]
+description = "Check malformed WAV boundaries, unsupported formats, and size limits"
+run = "goose run --offline --debug tests/security.goose"
+
+[tasks."test:integration"]
+description = "Check path operations, exported WAVs, and offline use from a separate package consumer"
+run = "python tests/consumer.py"

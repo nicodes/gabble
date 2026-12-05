@@ -1,0 +1,5 @@
+/.artifacts/
+__pycache__/
+/examples/inspect
+/examples/play
+/examples/*.exe
