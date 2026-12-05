@@ -1,6 +1,6 @@
 # Riffle
 
-Riffle reads and writes audio files in Goose. Decode a clip for processing, read frames into a caller-owned buffer, or load a reusable sound into Goose's bundled mixer.
+Riffle reads and writes audio files in Goose. Decode a clip for processing, read frames into a caller-owned buffer, synthesize sound effects, or load a reusable sound into Goose's bundled mixer.
 
 The codec and playback adapter are written entirely in Goose. Playback uses Goose's bundled `audio` module.
 
@@ -14,6 +14,7 @@ Use [Goose v2026.4](https://github.com/aardappel/goose/releases/tag/v2026.4) or 
 goose run examples/inspect.goose -- examples/cue.wav
 goose run examples/play.goose -- examples/cue.wav
 goose run examples/inspect.goose -- examples/cue.wav copy.wav
+goose run examples/synth.goose -- chime.wav --play
 ```
 
 ## Use Riffle in an application
@@ -21,7 +22,7 @@ goose run examples/inspect.goose -- examples/cue.wav copy.wav
 Import Riffle from your entry file. Goose fetches the tagged version on the first run. In a game that already has Goose's mixer open, load a sound once, play it when needed, and release it when its asset group unloads.
 
 ```goose
-import riffle from "nicodes/riffle@v0.2.0";
+import riffle from "nicodes/riffle@v0.3.0";
 import riffle.playback;
 import audio;
 
@@ -42,6 +43,34 @@ Call `audio::play(sound)` to start a voice and `audio::release_sound(sound)` whe
 Check `err.ok()` before using a result. `str(err)` includes a useful byte offset or detail when available. Riffle reads mono and stereo PCM16 and PCM24 WAVs, including the corresponding PCM extensible formats. A `Clip` owns interleaved `f32` samples and preserves the source sample rate and channel count. `clip.frames()` and `reader.read_frames(out)` count frames. One stereo frame uses two entries in the sample buffer. The reader receives whole-frame buffers and leaves any unused portion unchanged.
 
 Full-clip operations accept `riffle::Limits { max_frames: ... }` and default to 2,000,000 frames. The path loaders read the entire file before applying the frame limit. For large or untrusted input, read into a bounded buffer in the caller and use the byte APIs.
+
+## Synthesize sounds
+
+Import `riffle.synth` to make sound effects without audio files. A `Tone` describes one note and `synth_tone` renders it into a mono `Clip`. Rendering is deterministic and needs no audio device.
+
+```goose
+import riffle from "nicodes/riffle@v0.3.0";
+import riffle.synth;
+import riffle.playback;
+import audio;
+
+fn blip() -> audio::Sound, riffle::Error {
+    let clip, error = riffle::synth_tone(riffle::Tone {
+        wave: riffle::Wave.Square, frequency: 660.0, end_frequency: 1320.0, duration: 0.08, duty: 0.25,
+        envelope: riffle::Envelope { attack: 0.002, decay: 0.03, sustain: 0.4, release: 0.04 }, volume: 0.5, ..
+    });
+    if !error.ok() { return audio::Sound { id: 0 }, error; }
+    return riffle::sound_from_clip(clip);
+}
+```
+
+| Operation | Riffle API |
+| --- | --- |
+| Render a note | `synth_tone(tone, limits)` returns `Clip, Error`. Waves are `Sine`, `Square`, `Saw`, `Triangle` and `Noise`. A tone has pitch glide, a pitch jump, vibrato, pulse width and its sweep, low-pass and high-pass filters, an attack, decay, sustain and release envelope, volume and a noise seed. |
+| Layer notes | `silence(seconds, sample_rate)` returns an empty mono `Clip, Error`. `mix_into(target, source, offset, gain)` adds a clip into another, growing it as needed. `scale(clip, gain)` changes loudness. |
+| Play or export | `sound_from_clip(clip)` from `riffle.playback` returns `audio::Sound, Error` with the mixer open. `save_wav(path, clip)` exports the clip. |
+
+Invalid tones report `ErrorKind.InvalidTone` and name the field that is out of range.
 
 ## Read and write audio files
 

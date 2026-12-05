@@ -22,6 +22,7 @@ enum ErrorKind {
     InvalidM4a,
     InvalidOpus,
     UnsupportedCodec,
+    InvalidTone,
 }
 
 struct Error {
@@ -53,6 +54,7 @@ fn format(out: u8[>..]&, error: Error) {
         InvalidM4a => "invalid M4A",
         InvalidOpus => "invalid Opus",
         UnsupportedCodec => "unsupported audio codec",
+        InvalidTone => "invalid synthesized tone",
     };
     ::format(out, message);
     if error.byte_offset >= 0 { ::format(out, " at byte ", error.byte_offset); }

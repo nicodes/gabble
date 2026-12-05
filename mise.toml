@@ -23,7 +23,7 @@ description = "Install the pinned Goose compiler and Python tooling"
 run = "mise install --locked"
 
 [tasks.build]
-description = "Build and verify the native WAV inspection and playback examples"
+description = "Build and verify the native inspection, playback and synthesis examples"
 run = "python tools/build.py"
 
 [tasks.test]
@@ -41,14 +41,16 @@ run = [
     "goose format --check .",
     "goose check --offline riffle.goose",
     "goose check --offline playback.goose",
+    "goose check --offline synth.goose",
 ]
 
 [tasks."test:unit"]
-description = "Check audio decoding, lossless export, frame reads, and the offline mixer"
+description = "Check audio decoding, lossless export, frame reads, synthesis, and the offline mixer"
 run = [
     "goose run --offline --debug tests/codec.goose",
     "goose run --offline --debug tests/formats.goose",
     "goose run --offline --debug tests/playback.goose",
+    "goose run --offline --debug tests/synth.goose",
 ]
 
 [tasks."test:security"]

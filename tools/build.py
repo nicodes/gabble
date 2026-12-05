@@ -2,6 +2,7 @@ from pathlib import Path
 import os
 import subprocess
 import tempfile
+import wave
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +24,8 @@ def main():
         play = stage / f"riffle-play{EXE}"
         build("examples/inspect.goose", inspect)
         build("examples/play.goose", play)
+        synth = stage / f"riffle-synth{EXE}"
+        build("examples/synth.goose", synth)
 
         rendered = stage / "round-trip.wav"
         subprocess.run([str(inspect), str(FIXTURE), str(rendered)], cwd=stage, check=True, timeout=15)
@@ -33,8 +36,21 @@ def main():
             env=dict(os.environ, SDL_AUDIO_DRIVER="dummy"), check=True, timeout=15,
         )
 
+        chime = stage / "chime.wav"
+        subprocess.run([str(synth), str(chime)], cwd=stage, check=True, timeout=15)
+        again = stage / "chime-again.wav"
+        subprocess.run([str(synth), str(again), "--play"], cwd=stage,
+                       env=dict(os.environ, SDL_AUDIO_DRIVER="dummy"), check=True, timeout=15)
+        with wave.open(str(chime), "rb") as decoded:
+            audible = max(abs(int.from_bytes(frame[:2], "little", signed=True)) for frame in iter(lambda: decoded.readframes(1), b""))
+            if (decoded.getnchannels(), decoded.getframerate(), decoded.getnframes()) != (1, 44100, 17640) or audible < 3000:
+                raise AssertionError("native synthesis example rendered unexpected audio")
+        if chime.read_bytes() != again.read_bytes():
+            raise AssertionError("native synthesis example is not deterministic")
+
         inspect.replace(OUTPUT / inspect.name)
         play.replace(OUTPUT / play.name)
+        synth.replace(OUTPUT / synth.name)
     print(f"Built and verified Riffle examples in {OUTPUT}")
 
 
