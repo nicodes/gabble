@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Read common audio formats in Goose, export WAV and FLAC, and load sounds into the bundled Goose mixer.">
+  <meta name="description" content="Read common audio formats in Goose, export WAV and FLAC, synthesize sounds and load them into the bundled Goose mixer.">
   <meta name="theme-color" content="#101419">
   <meta property="og:title" content="Docs · Riffle">
-  <meta property="og:description" content="Read common audio formats in Goose, export WAV and FLAC, and load sounds into the bundled Goose mixer.">
+  <meta property="og:description" content="Read common audio formats in Goose, export WAV and FLAC, synthesize sounds and load them into the bundled Goose mixer.">
 
   <title>Docs · Riffle</title>
   <link rel="canonical" href="https://nicodes.github.io/riffle/docs/">
@@ -34,6 +34,8 @@
 <a href="#wav">WAV-specific calls</a></div></details>
       <details open><summary>Playback</summary><div class="on-page-subsections" role="group" aria-label="Playback topics"><a href="#playback">Load a reusable sound</a>
 <a href="#mixer">Manage the mixer</a></div></details>
+      <details open><summary>Synthesis</summary><div class="on-page-subsections" role="group" aria-label="Synthesis topics"><a href="#synthesis">Render a tone</a>
+<a href="#layering">Layer tones into a sound</a></div></details>
       <details open><summary>Limits and errors</summary><div class="on-page-subsections" role="group" aria-label="Limits and errors topics"><a href="#handling">Frame limits</a>
 <a href="#errors">Check results</a></div></details>
     </nav>
@@ -87,6 +89,28 @@
     <li>Call <code>audio::release_sound(sound)</code> when the asset unloads and <code>audio::close()</code> when the application is done with the mixer. Releasing a sound also stops its active voices.</li>
   </ol>
   <p>Use <code>audio::open_offline()</code> and <code>audio::render(out)</code> for tests that drive the mixer without opening an audio device. See the <a href="https://github.com/nicodes/riffle/blob/main/examples/play.goose">playback example</a> for the main-thread setup and teardown.</p>
+</section>
+<section>
+  <h2 id="synthesis">Synthesis</h2>
+  <h3 id="tones">Render a tone</h3>
+  <p>Add <code>import riffle.synth;</code> to make sounds without audio files. It needs no mixer or audio device, so asset tools can use it too. <code>riffle::synth_tone(tone, limits)</code> renders a <code>riffle::Tone</code> into a mono <code>Clip, Error</code>. The result is deterministic: the same tone gives the same samples on every run.</p>
+  <dl>
+    <dt><code>wave</code></dt>
+    <dd><code>Wave.Sine</code>, <code>Square</code>, <code>Saw</code>, <code>Triangle</code> or <code>Noise</code>. Square and saw edges are band-limited. For noise, <code>frequency</code> is how often a new random value is picked (0 picks one every sample), and <code>seed</code> selects the sequence.</dd>
+    <dt><code>frequency</code>, <code>end_frequency</code></dt>
+    <dd>Start pitch in Hz. A nonzero <code>end_frequency</code> glides evenly in pitch to it by the end of <code>duration</code>. <code>jump_semitones</code> and <code>jump_time</code> step the pitch once, and <code>vibrato_rate</code> (Hz) with <code>vibrato_depth</code> (semitones) wobbles it.</dd>
+    <dt><code>duty</code>, <code>duty_end</code></dt>
+    <dd>Square pulse width from 0.01 to 0.99, optionally swept by the end of the note.</dd>
+    <dt><code>lowpass</code>, <code>lowpass_end</code>, <code>highpass</code></dt>
+    <dd>One-pole filter cutoffs in Hz. Zero turns a filter off. A nonzero <code>lowpass_end</code> sweeps the low-pass cutoff.</dd>
+    <dt><code>envelope</code></dt>
+    <dd>Linear <code>attack</code>, <code>decay</code> and <code>release</code> times in seconds around a <code>sustain</code> level. The note is held for <code>duration</code> and then rings out for <code>release</code>.</dd>
+    <dt><code>volume</code>, <code>sample_rate</code></dt>
+    <dd>Peak level from 0 to 1 and the rate from 8,000 to 192,000 Hz.</dd>
+  </dl>
+  <p>Invalid tones return <code>ErrorKind.InvalidTone</code> with the field that is out of range. Rendering also respects <code>Limits.max_frames</code>.</p>
+  <h3 id="layering">Layer tones into a sound</h3>
+  <p><code>riffle::silence(seconds, sample_rate)</code> makes an empty mono clip. <code>riffle::mix_into(target, source, offset, gain)</code> adds a clip into another starting <code>offset</code> seconds in, growing the target when needed and clamping the sum to the valid range. <code>riffle::scale(clip, gain)</code> changes loudness. A chord, an arpeggio or a layered effect is a few tones mixed into one clip. Pass the clip to <code>save_wav</code> to export it, or to <code>riffle::sound_from_clip(clip)</code> (from <code>riffle.playback</code>) for a playable <code>audio::Sound</code>. The <a href="https://github.com/nicodes/riffle/blob/main/examples/synth.goose">synthesis example</a> renders a two-note chime.</p>
 </section>
 <section>
   <h2 id="handling">Limits and errors</h2>

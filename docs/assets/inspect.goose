@@ -1,4 +1,4 @@
-import riffle from "nicodes/riffle@v0.2.0";
+import riffle from "nicodes/riffle@v0.3.0";
 import os;
 
 fn main() {

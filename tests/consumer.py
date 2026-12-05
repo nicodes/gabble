@@ -34,7 +34,7 @@ def main():
         consumer = stage / "consumer"
         package.mkdir()
         consumer.mkdir()
-        for source in ("riffle.goose", "playback.goose"):
+        for source in ("riffle.goose", "playback.goose", "synth.goose"):
             shutil.copyfile(ROOT / source, package / source)
         shutil.copytree(ROOT / "src", package / "src")
         shutil.copytree(FIXTURE.parent, consumer / "fixtures")
@@ -58,6 +58,8 @@ def main():
         print(run_goose(paths, input_path, output, stage / "missing" / "file.wav", cwd=consumer, env=env), end="")
         playback = stage_consumer(ROOT / "tests" / "playback.goose", consumer)
         print(run_goose(playback, input_path, cwd=consumer, env=env), end="")
+        synth = stage_consumer(ROOT / "tests" / "synth.goose", consumer)
+        print(run_goose(synth, cwd=consumer, env=env), end="")
         print("Independent Riffle consumer checks passed")
 
 

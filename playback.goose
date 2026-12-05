@@ -20,6 +20,12 @@ fn detail_create_sound(clip: const Clip&, error: Error) -> audio::Sound, Error {
     return sound, detail_error(ErrorKind.Playback, -1, detail[..length]);
 }
 
+// Create a playable sound from a clip you built or processed. Needs the mixer open, a nonempty mono or stereo clip
+// and a sample rate of 8,000 through 192,000 Hz.
+fn sound_from_clip(clip: const Clip&) -> audio::Sound, Error {
+    return detail_create_sound(clip, Error {});
+}
+
 fn decode_sound(bytes: const u8[:], limits: Limits = Limits {}) -> audio::Sound, Error {
     let clip, error = decode_audio(bytes, limits);
     return detail_create_sound(clip, error);
