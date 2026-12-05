@@ -28,6 +28,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--flac", action="store_true", help="Regenerate the FLAC fixture with the reference flac executable")
     parser.add_argument("--mp3", action="store_true", help="Regenerate the MP3 fixture with the lame executable")
+    parser.add_argument("--vorbis", action="store_true", help="Regenerate the Vorbis fixture with the oggenc executable")
     options = parser.parse_args()
 
     FIXTURES.mkdir(exist_ok=True)
@@ -68,6 +69,12 @@ def main():
         subprocess.run(
             ["lame", "--silent", "-b", "64", "--tt", "Splash test", str(cue_path),
              str(FIXTURES / "reference-cue.mp3")],
+            check=True,
+        )
+    if options.vorbis:
+        subprocess.run(
+            ["oggenc", "-Q", "-q", "4", "-s", "140355", "-o",
+             str(FIXTURES / "reference-cue.ogg"), str(cue_path)],
             check=True,
         )
 

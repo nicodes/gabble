@@ -16,7 +16,6 @@ struct DetailFlacReader {
     strategy:       i64       = -1,
     block_frames:   i64       = 0,
     position:       i64       = 0,
-    samples:        i64[>..]  = [],
 }
 
 // Native FLAC metadata and audio frames follow RFC 9639 sections 8 and 9.
@@ -238,7 +237,7 @@ fn detail_flac_stereo(samples: i64[:], frames: i64, assignment: i64, depth: i32)
     return true;
 }
 
-fn detail_flac_frame(bytes: const u8[:], reader: DetailFlacReader&) -> Error {
+fn detail_flac_frame(bytes: const u8[:], reader: DetailFlacReader&, samples: i64[>..]&) -> Error {
     var bits = DetailBitReader { bytes, reader.offset, .. };
     let header, error = detail_flac_header(bits, reader.metadata);
     if !error.ok() { return error; }
@@ -252,11 +251,11 @@ fn detail_flac_frame(bytes: const u8[:], reader: DetailFlacReader&) -> Error {
     }
     let channels = reader.metadata.channels;
     let depth = reader.metadata.bits_per_sample;
-    while reader.samples.len < frames * channels { reader.samples.push(0); }
+    while samples.len < frames * channels { samples.push(0); }
     for c in channels {
         let side = (c == 1 && (header.assignment == 8 || header.assignment == 10)) || (c == 0 && header.assignment == 9);
         let channel_depth = if side { depth + 1 } else { depth };
-        if !detail_flac_subframe(bits, reader.samples[c * frames..(c + 1) * frames], channel_depth) {
+        if !detail_flac_subframe(bits, samples[c * frames..(c + 1) * frames], channel_depth) {
             return if bits.ended { detail_error(ErrorKind.Truncated, bits.byte) } else { detail_error(ErrorKind.InvalidFlac, bits.byte, "subframe") };
         }
     }
@@ -270,7 +269,7 @@ fn detail_flac_frame(bytes: const u8[:], reader: DetailFlacReader&) -> Error {
     if (frames < reader.min_block || (header.strategy == 0 && frames != reader.max_block)) && bits.byte < bits.bytes.len {
         return detail_error(ErrorKind.InvalidFlac, start, "short block before end of stream");
     }
-    if header.assignment > 7 && !detail_flac_stereo(reader.samples, frames, header.assignment, depth) {
+    if header.assignment > 7 && !detail_flac_stereo(samples, frames, header.assignment, depth) {
         return detail_error(ErrorKind.InvalidFlac, start, "stereo sample range");
     }
     reader.strategy = header.strategy;
@@ -282,7 +281,7 @@ fn detail_flac_frame(bytes: const u8[:], reader: DetailFlacReader&) -> Error {
     return Error {};
 }
 
-fn detail_read_flac(bytes: const u8[:], reader: DetailFlacReader&, out: f32[:]) -> i64, Error {
+fn detail_read_flac(bytes: const u8[:], reader: DetailFlacReader&, samples: i64[>..]&, out: f32[:]) -> i64, Error {
     let channels = reader.metadata.channels;
     if channels == 0 { return 0, detail_error(ErrorKind.InvalidFlac); }
     if out.len % channels != 0 { return 0, detail_error(ErrorKind.InvalidBuffer); }
@@ -297,13 +296,13 @@ fn detail_read_flac(bytes: const u8[:], reader: DetailFlacReader&, out: f32[:]) 
                 }
                 break;
             }
-            let error = detail_flac_frame(bytes, reader);
+            let error = detail_flac_frame(bytes, reader, samples);
             if !error.ok() { return written, error; }
         }
         let count = min(capacity - written, reader.block_frames - reader.position);
         for f in count {
             for c in channels {
-                let sample = reader.samples[c * reader.block_frames + reader.position + f] as f64;
+                let sample = samples[c * reader.block_frames + reader.position + f] as f64;
                 out[(written + f) * channels + c] = (sample / scale) as f32;
             }
         }

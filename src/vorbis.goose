@@ -1,0 +1,201 @@
+import .vorbis_pcm;
+import .format;
+import binary;
+import math;
+import std;
+
+namespace splash;
+
+struct DetailVorbisReader {
+    ogg:           DetailOggReader   = DetailOggReader {},
+    setup:         DetailVorbisSetup = DetailVorbisSetup {},
+    metadata:      AudioInfo         = AudioInfo {},
+    overlap_at:    i64               = 0,
+    output_at:     i64               = 0,
+    previous_size: i64               = 0,
+    decoded:       i64               = 0,
+    position:      i64               = 0,
+    emitted:       i64               = 0,
+}
+
+fn detail_vorbis_header(packet: const u8[:], kind: u8) -> bool {
+    return packet.len >= 7 && packet[0] == kind && packet[1..7] == "vorbis";
+}
+
+fn detail_open_vorbis(data: const u8[:], reader: DetailVorbisReader&, arena: i64[>..]&) -> Error {
+    var packet: u8[>..] = [];
+    var error = detail_ogg_packet(data, reader.ogg, packet);
+    if !error.ok() { return error; }
+    if !detail_vorbis_header(packet, 1) { return detail_error(ErrorKind.UnknownFormat, 0, "unrecognized Ogg audio codec"); }
+    if packet.len < 30 { return detail_error(ErrorKind.InvalidVorbis, 0, "identification header"); }
+    let version, _ = binary::read_u32le(packet, 7);
+    let rate, _ = binary::read_u32le(packet, 12);
+    let channels = packet[11] as i64;
+    let low = packet[28] & 15;
+    let high = packet[28] >> 4;
+    if version != 0 || rate == 0 || rate > 2147483647 || channels == 0 || channels > 8 ||
+        low < 6 || high < low || high > 13 || (packet[29] & 1) == 0 {
+        return detail_error(ErrorKind.InvalidVorbis, 0, "channel count, rate, or block size");
+    }
+    reader.setup.channels = channels;
+    reader.setup.short_size = (1 as i64) << low;
+    reader.setup.long_size = (1 as i64) << high;
+    error = detail_ogg_packet(data, reader.ogg, packet);
+    if !error.ok() { return error; }
+    if !detail_vorbis_header(packet, 3) { return detail_error(ErrorKind.InvalidVorbis, reader.ogg.payload, "comment header"); }
+    error = detail_ogg_packet(data, reader.ogg, packet);
+    if !error.ok() { return error; }
+    if !detail_vorbis_header(packet, 5) || !detail_vorbis_setup(packet[7..], reader.setup, arena) {
+        return detail_error(ErrorKind.InvalidVorbis, reader.ogg.payload, "setup header or unsupported feature");
+    }
+    reader.metadata = AudioInfo { AudioFormat.Vorbis, rate as i32, channels as i32, 0, -1 };
+    reader.overlap_at = arena.len;
+    reader.output_at = arena.len + channels * reader.setup.long_size / 2;
+    let workspace = reader.output_at - reader.overlap_at;
+    for _ in workspace * 2 { arena.push(0); }
+    return Error {};
+}
+
+fn detail_vorbis_spectral(bits: DetailLsbReader&, setup: const DetailVorbisSetup&, map: const DetailVorbisMap&, arena: const i64[:], spectra: f32[8192][:], size: i64) -> bool {
+    let channels = setup.channels;
+    var y:             i16[250][8] = [[0; 250]; 8];
+    var floor_present: bool[8]     = [false; 8];
+    for c in channels {
+        let floor = map.floor[map.channel_map[c]];
+        let present, valid = detail_vorbis_floor_packet(bits, setup.floors[floor], setup, arena, y[c][..]);
+        if !valid { return false; }
+        floor_present[c] = present;
+    }
+    var active = floor_present;
+    for i in map.coupling {
+        let m = map.magnitude[i];
+        let a = map.angle[i];
+        if active[m] || active[a] { active[m] = true; active[a] = true; }
+    }
+    for submap in map.submaps {
+        var selected: i64[..8] = [];
+        for c in channels {
+            if map.channel_map[c] == submap { selected.push(c); }
+        }
+        if !detail_vorbis_residues(bits, setup, setup.residues[map.residue[submap]], arena, spectra, selected[..], active[..], size / 2) {
+            return false;
+        }
+    }
+    for i in map.coupling {
+        let step = map.coupling - 1 - i;
+        let m = map.magnitude[step];
+        let a = map.angle[step];
+        for j in size / 2 {
+            let magnitude = spectra[m][j];
+            let angle = spectra[a][j];
+            if magnitude > 0.0 {
+                if angle > 0.0 { spectra[a][j] = magnitude - angle; }
+                else { spectra[m][j] = magnitude + angle; spectra[a][j] = magnitude; }
+            } else {
+                if angle > 0.0 { spectra[a][j] = magnitude + angle; }
+                else { spectra[m][j] = magnitude - angle; spectra[a][j] = magnitude; }
+            }
+        }
+    }
+    for c in channels {
+        if floor_present[c] {
+            let floor = map.floor[map.channel_map[c]];
+            if !detail_vorbis_render_floor(setup.floors[floor], y[c][..], spectra[c][..size / 2]) { return false; }
+            detail_vorbis_inverse_mdct(spectra[c][..], size);
+        } else {
+            for i in size { spectra[c][i] = 0.0; }
+        }
+    }
+    return true;
+}
+
+fn detail_vorbis_window(index: i64, size: i64) -> f32 {
+    let inner = sin(PI / 2.0 * (index + 0.5) / size);
+    return sin(PI / 2.0 * inner * inner) as f32;
+}
+
+fn detail_vorbis_frame(data: const u8[:], reader: DetailVorbisReader&, arena: i64[:]) -> Error {
+    var packet: u8[>..] = [];
+    let error = detail_ogg_packet(data, reader.ogg, packet);
+    if !error.ok() || reader.ogg.ended { return error; }
+    var bits = DetailLsbReader { packet, .. };
+    if detail_lsb(bits, 1) != 0 { return detail_error(ErrorKind.InvalidVorbis, reader.ogg.payload, "audio packet type"); }
+    let mode = detail_lsb(bits, detail_ilog(reader.setup.modes - 1));
+    if mode >= reader.setup.modes { return detail_error(ErrorKind.InvalidVorbis, reader.ogg.payload, "audio mode"); }
+    let large = reader.setup.long_mode[mode];
+    let size = if large { reader.setup.long_size } else { reader.setup.short_size };
+    let half = size / 2;
+    let previous_short = large && detail_lsb(bits, 1) == 0;
+    let following_short = large && detail_lsb(bits, 1) == 0;
+    let left_half = (if previous_short { reader.setup.short_size } else { size }) / 4;
+    let right_half = (if following_short { reader.setup.short_size } else { size }) / 4;
+    if bits.ended { return detail_error(ErrorKind.InvalidVorbis, reader.ogg.payload, "packet header"); }
+
+    var spectra: f32[8192][8] = [[0.0; 8192]; 8];
+    if !detail_vorbis_spectral(bits, reader.setup, reader.setup.maps[reader.setup.mapping[mode]], arena, spectra[..], size) {
+        return detail_error(ErrorKind.InvalidVorbis, reader.ogg.payload, "floor or residue");
+    }
+    let distance = if reader.previous_size == 0 { 0 } else { (reader.previous_size + size) / 4 };
+    let channels = reader.setup.channels;
+    let channel_order: u8[8][8] = [
+        [0; 8], [0, 1, 0, 0, 0, 0, 0, 0], [0, 2, 1, 0, 0, 0, 0, 0], [0, 1, 2, 3, 0, 0, 0, 0],
+        [0, 2, 1, 3, 4, 0, 0, 0], [0, 2, 1, 5, 3, 4, 0, 0], [0, 2, 1, 6, 5, 3, 4, 0], [0, 2, 1, 7, 5, 6, 3, 4],
+    ];
+    for c in channels {
+        let source = channel_order[channels - 1][c];
+        let overlap = reader.overlap_at + c * reader.setup.long_size / 2;
+        for i in distance {
+            let previous = if i < reader.previous_size / 2 { binary::f32_of_bits(arena[overlap + i] as u32) } else { 0.0 };
+            let at = i + half - distance;
+            let start = size / 4 - left_half;
+            let current = if at < start { 0.0 } else if at < size / 4 + left_half {
+                spectra[source][at] * detail_vorbis_window(at - start, left_half * 2)
+            } else { spectra[source][at] };
+            let sample = previous + current;
+            if !is_finite(sample) { return detail_error(ErrorKind.InvalidVorbis, reader.ogg.payload, "non-finite sample"); }
+            arena[reader.output_at + i * channels + c] = binary::bits_of_f32(clamp(sample, -1.0, 1.0));
+        }
+        for i in half {
+            let at = i + half;
+            let end = 3 * size / 4 + right_half;
+            let sample = if at >= end { 0.0 } else if at >= 3 * size / 4 - right_half {
+                spectra[source][at] * detail_vorbis_window(end - at - 1, right_half * 2)
+            } else { spectra[source][at] };
+            arena[overlap + i] = binary::bits_of_f32(sample);
+        }
+    }
+    reader.decoded = distance;
+    let granule = reader.ogg.packet_granule;
+    if reader.ogg.last_page && granule >= 0 {
+        if granule < reader.emitted || granule - reader.emitted > distance {
+            return detail_error(ErrorKind.InvalidVorbis, reader.ogg.payload, "end granule position");
+        }
+        reader.decoded = granule - reader.emitted;
+    }
+    reader.previous_size = size;
+    reader.position = 0;
+    return Error {};
+}
+
+fn detail_read_vorbis(data: const u8[:], reader: DetailVorbisReader&, arena: i64[:], out: f32[:]) -> i64, Error {
+    let channels = reader.setup.channels;
+    if channels == 0 { return 0, detail_error(ErrorKind.InvalidVorbis); }
+    if out.len % channels != 0 { return 0, detail_error(ErrorKind.InvalidBuffer); }
+    let capacity = out.len / channels;
+    var written: i64 = 0;
+    while written < capacity {
+        if reader.position == reader.decoded {
+            let error = detail_vorbis_frame(data, reader, arena);
+            if !error.ok() { return written, error; }
+            if reader.ogg.ended { break; }
+            if reader.decoded == 0 { continue; }
+        }
+        let count = min(capacity - written, reader.decoded - reader.position);
+        let source = reader.output_at + reader.position * channels;
+        for i in count * channels { out[written * channels + i] = binary::f32_of_bits(arena[source + i] as u32); }
+        reader.position += count;
+        reader.emitted += count;
+        written += count;
+    }
+    return written, Error {};
+}

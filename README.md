@@ -45,7 +45,7 @@ Full-clip operations accept `splash::Limits { max_frames: ... }` and default to 
 
 ## Read and write audio files
 
-The format-neutral API on `main` detects WAV, native FLAC, and MP3 from the input bytes. Use the same call for a path or choose the byte API for embedded assets.
+The format-neutral API on `main` detects WAV, native FLAC, MP3, and Ogg Vorbis from the input bytes. Use the same call for a path or choose the byte API for embedded assets.
 
 | Operation | Splash API |
 | --- | --- |
@@ -54,7 +54,7 @@ The format-neutral API on `main` detects WAV, native FLAC, and MP3 from the inpu
 | Decode a clip | `load_audio(path)` or `decode_audio(bytes)` returns an owned `Clip, Error`. |
 | Export a clip | `encode_audio(clip, format)` returns `u8[>..], Error`. `save_audio(path, clip, format)` writes atomically. Select `AudioFormat.Wav` or `AudioFormat.Flac`. |
 
-Native FLAC decoding supports 4- through 32-bit samples and one to eight channels. FLAC export writes 24-bit PCM with lossless FLAC compression. The stored float samples can represent source PCM exactly up to 24 bits. MP3 import supports MPEG-1, MPEG-2, and MPEG-2.5 Layer III at standard bitrates, including Xing/LAME gapless metadata. Goose playback accepts mono and stereo clips at 8,000 through 192,000 Hz.
+Native FLAC decoding supports 4- through 32-bit samples and one to eight channels. FLAC export writes 24-bit PCM with lossless FLAC compression. The stored float samples can represent source PCM exactly up to 24 bits. MP3 import supports MPEG-1, MPEG-2, and MPEG-2.5 Layer III at standard bitrates, including Xing/LAME gapless metadata. Ogg Vorbis import supports single-stream Vorbis I files with floor type 1 and one to eight channels. Goose playback accepts mono and stereo clips at 8,000 through 192,000 Hz.
 
 ## Build and check
 

@@ -17,6 +17,8 @@ enum ErrorKind {
     UnknownFormat,
     InvalidFlac,
     InvalidMp3,
+    InvalidOgg,
+    InvalidVorbis,
 }
 
 struct Error {
@@ -43,6 +45,8 @@ fn format(out: u8[>..]&, error: Error) {
         UnknownFormat => "unrecognized audio format",
         InvalidFlac => "invalid FLAC",
         InvalidMp3 => "invalid MP3",
+        InvalidOgg => "invalid Ogg stream",
+        InvalidVorbis => "invalid Vorbis",
     };
     ::format(out, message);
     if error.byte_offset >= 0 { ::format(out, " at byte ", error.byte_offset); }

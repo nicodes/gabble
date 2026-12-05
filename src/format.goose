@@ -1,6 +1,6 @@
 namespace splash;
 
-enum AudioFormat { Unknown, Wav, Flac, Mp3 }
+enum AudioFormat { Unknown, Wav, Flac, Mp3, Vorbis }
 
 struct AudioInfo {
     format:          AudioFormat = AudioFormat.Unknown,

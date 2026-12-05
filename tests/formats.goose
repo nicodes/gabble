@@ -5,6 +5,7 @@ import audio;
 let FLAC = embed_file("fixtures/reference-pcm24.flac");
 let WAV = embed_file("fixtures/stereo-pcm16.wav");
 let MP3 = embed_file("fixtures/reference-cue.mp3");
+let VORBIS = embed_file("fixtures/reference-cue.ogg");
 let CUE = embed_file("../examples/cue.wav");
 
 fn expected(frame: i64, channel: i64) -> f32 {
@@ -87,11 +88,11 @@ fn check_playback() {
     assert(output[..] == [expected(0, 0), expected(0, 1), expected(1, 0), expected(1, 1)]);
 }
 
-fn check_mp3() {
+fn check_lossy(bytes: const u8[:], format: splash::AudioFormat, exact_header: bool) {
     let reference, wav_error = splash::decode_audio(CUE);
     assert(wav_error.ok());
-    let cue, mp3_error = splash::decode_audio(MP3);
-    assert(mp3_error.ok() && cue.channels == 1 && cue.sample_rate == 48000);
+    let cue, decode_error = splash::decode_audio(bytes);
+    assert(decode_error.ok() && cue.channels == 1 && cue.sample_rate == 48000);
     assert(cue.frames() == reference.frames());
     var error: f64 = 0.0;
     var power: f64 = 0.0;
@@ -102,11 +103,12 @@ fn check_mp3() {
         power += sample * sample;
     }
     assert(error / power < 0.01);
-    let metadata, inspected = splash::inspect_audio(MP3);
-    assert(inspected.ok() && metadata.format == splash::AudioFormat.Mp3 && metadata.frame_count == 7200);
-    let _, limited = splash::decode_audio(MP3, splash::Limits { max_frames: 7199 });
+    let metadata, inspected = splash::inspect_audio(bytes);
+    assert(inspected.ok() && metadata.format == format);
+    assert(metadata.frame_count == (if exact_header { 7200 } else { -1 }));
+    let _, limited = splash::decode_audio(bytes, splash::Limits { max_frames: 7199 });
     assert(limited.kind == splash::ErrorKind.TooLarge);
-    let _, partial = splash::decode_audio(MP3[..MP3.len - 200]);
+    let _, partial = splash::decode_audio(bytes[..bytes.len - 200]);
     assert(partial.kind == splash::ErrorKind.Truncated);
 }
 
@@ -115,6 +117,7 @@ fn main() {
     check_limits();
     check_export();
     check_playback();
-    check_mp3();
+    check_lossy(MP3, splash::AudioFormat.Mp3, true);
+    check_lossy(VORBIS, splash::AudioFormat.Vorbis, false);
     print("Splash audio format checks passed");
 }

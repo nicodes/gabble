@@ -3,18 +3,21 @@ import .flac;
 import .flac_write;
 import .format;
 import .mp3_reader;
+import .vorbis;
 import os;
 import std;
 
 namespace splash;
 
 struct AudioReader {
-    detail_info:  AudioInfo        = AudioInfo {},
-    detail_wav:   WavReader        = WavReader {},
-    detail_bytes: const u8[:]      = [],
-    detail_mp3:   DetailMp3Reader  = DetailMp3Reader {},
-    detail_error: Error            = Error {},
-    detail_flac:  DetailFlacReader = DetailFlacReader {},
+    detail_info:      AudioInfo          = AudioInfo {},
+    detail_wav:       WavReader          = WavReader {},
+    detail_bytes:     const u8[:]        = [],
+    detail_mp3:       DetailMp3Reader    = DetailMp3Reader {},
+    detail_error:     Error              = Error {},
+    detail_vorbis:    DetailVorbisReader = DetailVorbisReader {},
+    detail_flac:      DetailFlacReader   = DetailFlacReader {},
+    detail_workspace: i64[>..]           = [],
 }
 
 fn open_audio(bytes: const u8[:]) -> AudioReader, Error {
@@ -34,6 +37,13 @@ fn open_audio(bytes: const u8[:]) -> AudioReader, Error {
         let error = detail_open_flac(bytes, result.detail_flac);
         if !error.ok() { return result, error; }
         result.detail_info = result.detail_flac.metadata;
+        result.detail_bytes = bytes;
+        return result, Error {};
+    }
+    if signature == "OggS" {
+        let error = detail_open_vorbis(bytes, result.detail_vorbis, result.detail_workspace);
+        if !error.ok() { return result, error; }
+        result.detail_info = result.detail_vorbis.metadata;
         result.detail_bytes = bytes;
         return result, Error {};
     }
@@ -61,8 +71,9 @@ fn read_frames(reader: AudioReader&, out: f32[:]) -> i64, Error {
     if reader.detail_info.format == AudioFormat.Wav { return reader.detail_wav.read_frames(out); }
     var count: i64 = 0;
     var error = Error {};
-    if reader.detail_info.format == AudioFormat.Flac { count, error = detail_read_flac(reader.detail_bytes, reader.detail_flac, out); }
+    if reader.detail_info.format == AudioFormat.Flac { count, error = detail_read_flac(reader.detail_bytes, reader.detail_flac, reader.detail_workspace, out); }
     else if reader.detail_info.format == AudioFormat.Mp3 { count, error = detail_read_mp3(reader.detail_bytes, reader.detail_mp3, out); }
+    else if reader.detail_info.format == AudioFormat.Vorbis { count, error = detail_read_vorbis(reader.detail_bytes, reader.detail_vorbis, reader.detail_workspace, out); }
     else { error = detail_error(ErrorKind.UnknownFormat); }
     if error.kind != ErrorKind.InvalidBuffer { reader.detail_error = error; }
     return count, error;
