@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Read common audio formats in Goose, export WAV and FLAC, synthesize sounds and load them into the bundled Goose mixer.">
+  <meta name="description" content="Inspect and decode WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A in Goose, export WAV and FLAC, play sounds through the bundled mixer, render headlessly and synthesize sound effects.">
   <meta name="theme-color" content="#101419">
   <meta property="og:title" content="Quickstart · Riffle">
-  <meta property="og:description" content="Read common audio formats in Goose, export WAV and FLAC, synthesize sounds and load them into the bundled Goose mixer.">
+  <meta property="og:description" content="Inspect and decode WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A in Goose, export WAV and FLAC, play sounds through the bundled mixer, render headlessly and synthesize sound effects.">
 
   <title>Quickstart · Riffle</title>
   <link rel="canonical" href="https://nicodes.github.io/riffle/start/">
@@ -29,27 +29,72 @@
     <nav aria-label="On this page">
       <a href="#install">Install Goose</a>
       <a href="#inspect">Inspect a WAV</a>
-      <a href="#play">Play the sample</a>
+      <a href="#read">Read any file from a path</a>
+      <a href="#synthesize">Make a sound</a>
+      <a href="#play">Play audio</a>
+      <a href="#project">Use Riffle in a project</a>
     </nav>
   </aside>
   <article class="article">
     <h1 class="visually-hidden">Quickstart</h1>
+<style>
+/* Riffle site-local styles. The shared theme files stay untouched. */
+.article table { width: 100%; border-collapse: collapse; margin: 1.1rem 0; font-size: .94rem; }
+.article th, .article td { text-align: left; vertical-align: top; padding: .6rem .75rem; border-bottom: 1px solid var(--line); }
+.article th { color: var(--text); background: var(--raised); font-weight: 650; }
+.article td { color: var(--muted); background: var(--panel); }
+.article td code, .article th code, .article li code, .article dd code, .article dt code {
+  color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em;
+}
+.article .table-scroll { overflow-x: auto; }
+.article ul, .article ol { color: var(--muted); max-width: 75ch; padding-left: 1.3rem; }
+.article li + li { margin-top: .35rem; }
+.article h3 { margin-top: 1.8rem; margin-bottom: .75rem; font-size: clamp(1.3rem, 2vw, 1.65rem); letter-spacing: -.025em; }
+.article section > h3:first-of-type { margin-top: 1.4rem; }
+.article dl { max-width: 75ch; }
+.article dt { margin-top: .85rem; color: var(--text); font-weight: 650; }
+.article dd { margin: .2rem 0 0; color: var(--muted); }
+.article .api-map { max-width: none; }
+.article .api-map dt { margin-top: 0; }
+.article .api-map dd a { color: inherit; }
+.api-entry { margin: 1rem 0; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); overflow: hidden; scroll-margin-top: 6rem; }
+.api-entry:target { border-color: var(--mint); }
+.api-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; padding: .55rem .9rem; background: var(--raised); font: 650 .95rem/1.4 var(--mono); }
+.api-head a:not(.api-source) { color: var(--text); text-decoration: none; }
+.api-kind { color: var(--lavender); font-weight: 500; }
+.api-source { margin-left: auto; font-weight: 400; font-size: .8rem; color: var(--muted); }
+.api-entry pre { overflow-x: auto; padding: .8rem .9rem; font: .88rem/1.6 var(--mono); border-bottom: 1px solid var(--line); }
+.api-entry p { padding: .75rem .9rem; max-width: none; }
+.sound-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; margin: 1.1rem 0; }
+.sound { padding: .8rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--panel); }
+.sound strong { display: block; color: var(--text); margin-bottom: .1rem; }
+.sound span { display: block; color: var(--muted); font-size: .88rem; margin-bottom: .55rem; }
+.sound audio { width: 100%; height: 2.4rem; }
+.home-body { padding-block: 1rem 4rem; }
+.home-body > section + section { margin-top: 3rem; padding-top: 2.4rem; border-top: 1px solid var(--line); }
+.home-body h2 { margin-bottom: .9rem; font-size: clamp(1.7rem, 3vw, 2.28rem); letter-spacing: -.044em; }
+.home-body p { max-width: 75ch; color: var(--muted); }
+.home-body p + p { margin-top: .85rem; }
+.home-body p code, .home-body dd code { color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em; }
+</style>
 <section id="setup">
   <h2 id="install">Install Goose</h2>
-  <p>Install <a href="https://github.com/aardappel/goose/releases/tag/v2026.4">Goose v2026.4</a> or a compatible later version. Put <code>goose</code> on your PATH and run <code>goose --version</code> to check your installation.</p>
+  <p>Install <a href="https://github.com/aardappel/goose/releases/tag/v2026.4">Goose v2026.4</a> or a compatible later version. Put <code>goose</code> on your PATH and check it.</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose --version</code><button type="button" class="copy" data-copy aria-label="Copy version command" hidden></button></figcaption><pre>goose v2026.4 (runtime dce889723a23)</pre></figure>
+  <p>Riffle is a Goose package. You do not install it separately: the first program that imports <code>nicodes/riffle@v0.3.0</code> makes Goose fetch the tagged source into <code>GOOSE_HOME</code> (default <code>~/.goose</code>). After that you can add <code>--offline</code> to any <code>goose</code> command. Playback uses the <code>audio</code> module that ships with Goose, so there is nothing else to install.</p>
 </section>
 <section>
   <h2 id="inspect">Inspect a WAV</h2>
   <p>Save <a href="../assets/inspect.goose" download>inspect.goose</a> and <a href="../assets/cue.wav" download>cue.wav</a> in the same directory. The example embeds the file at compile time. <code>open_audio</code> detects its format from the contents.</p>
-  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>inspect.goose</strong><button type="button" class="copy" data-copy aria-label="Copy inspect.goose" hidden></button></div><pre tabindex="0"><code>import riffle from "nicodes/riffle@v0.3.0";
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>inspect.goose</strong><button type="button" class="copy" data-copy aria-label="Copy inspect.goose" hidden></button></div><pre tabindex="0"><code>import riffle from &quot;nicodes/riffle@v0.3.0&quot;;
 import os;
 
 fn main() {
-    let reader, err = riffle::open_audio(embed_file("cue.wav"));
-    guard err.ok() else { write_stderr(str(err, "\n")); exit(1); }
+    let reader, err = riffle::open_audio(embed_file(&quot;cue.wav&quot;));
+    guard err.ok() else { write_stderr(str(err, &quot;\n&quot;)); exit(1); }
     let info = reader.info();
-    print(info.frame_count, " frames at ", info.sample_rate, " Hz");
-    print(info.channels, " channel(s), ", info.format);
+    print(info.frame_count, &quot; frames at &quot;, info.sample_rate, &quot; Hz&quot;);
+    print(info.channels, &quot; channel(s), &quot;, info.format);
 }</code></pre></div>
   <p>The first run fetches <a href="https://github.com/nicodes/riffle/tree/v0.3.0">Riffle v0.3.0</a>. After that, you can run <code>goose run --offline inspect.goose</code>.</p>
   <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run inspect.goose</code><button type="button" class="copy" data-copy aria-label="Copy launch command" hidden></button></figcaption><pre>7200 frames at 48000 Hz
@@ -57,11 +102,76 @@ fn main() {
   <p>Point <code>embed_file</code> at another <a href="../docs/#formats">supported audio file</a> to inspect it with the same code.</p>
 </section>
 <section>
-  <h2 id="play">Play the sample</h2>
-  <p>From a <a href="https://github.com/nicodes/riffle">Riffle checkout</a>, run the <a href="https://github.com/nicodes/riffle/blob/main/examples/play.goose">playback example</a> to hear the cue and see how to manage a sound and voice in Goose’s mixer.</p>
-  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run examples/play.goose -- examples/cue.wav</code><button type="button" class="copy" data-copy aria-label="Copy playback command" hidden></button></figcaption></figure>
+  <h2 id="read">Read any file from a path</h2>
+  <p>Save <a href="../assets/frames.goose" download>frames.goose</a>. It takes a path on the command line, opens a streaming reader and decodes the whole file in 1,024-frame chunks.</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>frames.goose</strong><button type="button" class="copy" data-copy aria-label="Copy frames.goose" hidden></button></div><pre tabindex="0"><code>import riffle from &quot;nicodes/riffle@v0.3.0&quot;;
+import os;
+
+fn run() -&gt; i32 {
+    let arguments = args();
+    guard arguments.len == 2 else { write_stderr(&quot;usage: goose run frames.goose -- audio-file\n&quot;); return 2; }
+
+    // The reader borrows these bytes, so keep them alive while reading.
+    var bytes: u8[&gt;..] = [];
+    guard read_file(arguments[1], bytes) else { write_stderr(str(arguments[1], &quot;: could not read file\n&quot;)); return 1; }
+    var reader, err = riffle::open_audio(bytes);
+    guard err.ok() else { write_stderr(str(arguments[1], &quot;: &quot;, err, &quot;\n&quot;)); return 1; }
+
+    let info = reader.info();
+    print(info.format, &quot;: &quot;, info.channels, &quot; channel(s), &quot;, info.sample_rate, &quot; Hz, frame count &quot;, info.frame_count);
+
+    // 1,024 frames at a time; the buffer length is a multiple of the channel count.
+    var buffer: f32[&gt;..] = [];
+    buffer.resize(1024 * info.channels, 0.0);
+    var total: i64 = 0;
+    var peak:  f32 = 0.0;
+    while true {
+        let count, read_err = reader.read_frames(buffer);
+        guard read_err.ok() else { write_stderr(str(arguments[1], &quot;: &quot;, read_err, &quot;\n&quot;)); return 1; }
+        if count == 0 { break; }
+        for i in count * info.channels { peak = max(peak, abs(buffer[i])); }
+        total += count;
+    }
+    print(total, &quot; frames decoded, peak &quot;, peak);
+    return 0;
+}
+
+fn main() { exit(run()); }</code></pre></div>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run frames.goose -- cue.wav</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>AudioFormat.Wav: 1 channel(s), 48000 Hz, frame count 7200
+7200 frames decoded, peak 0.1586914</pre></figure>
+  <p>Give it an MP3, Ogg or M4A file and the same code reports <code>AudioFormat.Mp3</code>, <code>Vorbis</code>, <code>Opus</code> or <code>Aac</code>. For Ogg Vorbis and Ogg Opus the frame count is <code>-1</code> at open because the length is not stored in the header; the loop still decodes every frame.</p>
 </section>
-<div class="next-page"><a class="button primary" href="../docs/">Explore the API</a><a href="../docs/#playback">Add playback to an application</a></div>
+<section>
+  <h2 id="synthesize">Make a sound</h2>
+  <p>Save <a href="../assets/sfx.goose" download>sfx.goose</a>. It synthesizes nine effects and writes each as a WAV into a directory you name. No audio files, mixer or sound card needed.</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>mkdir out &amp;&amp; goose run sfx.goose -- out</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>out/coin.wav 13230 frames at 44100 Hz
+out/jump.wav 9261 frames at 44100 Hz
+out/laser.wav 11466 frames at 44100 Hz
+out/explosion.wav 30870 frames at 44100 Hz
+out/hit.wav 2646 frames at 44100 Hz
+out/blip.wav 3528 frames at 44100 Hz
+out/alarm.wav 35280 frames at 44100 Hz
+out/growl.wav 28665 frames at 44100 Hz
+out/powerup.wav 22050 frames at 44100 Hz</pre></figure>
+  <p>Open any of them in an audio player. The same files are on the <a href="../">home page</a>, and <a href="../docs/#cookbook">the cookbook</a> explains each effect.</p>
+</section>
+<section>
+  <h2 id="play">Play audio</h2>
+  <p>From a <a href="https://github.com/nicodes/riffle">Riffle checkout</a>, run the examples. Playback needs an audio device. On a machine without one, the program prints the mixer’s error and exits, and <code>SDL_AUDIO_DRIVER=dummy</code> runs it silently.</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run examples/play.goose -- examples/cue.wav</code><button type="button" class="copy" data-copy aria-label="Copy playback command" hidden></button></figcaption></figure>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run examples/synth.goose -- chime.wav --play</code><button type="button" class="copy" data-copy aria-label="Copy synthesis command" hidden></button></figcaption></figure>
+  <p>The <a href="https://github.com/nicodes/riffle/blob/main/examples/play.goose">playback example</a> shows the main-thread setup and teardown. <a href="../docs/#playback">Playback in a game loop</a> covers loading once, playing many times and releasing.</p>
+</section>
+<section>
+  <h2 id="project">Use Riffle in a project</h2>
+  <p>Import the pinned tag from your entry file. Add the playback and synthesis modules only where you need them; the core import has no dependency on the mixer.</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>imports</strong><button type="button" class="copy" data-copy aria-label="Copy imports" hidden></button></div><pre tabindex="0"><code>import riffle from "nicodes/riffle@v0.3.0";
+import riffle.playback;   // load_sound, decode_sound, sound_from_clip (needs import audio;)
+import riffle.synth;      // Tone, synth_tone, silence, mix_into, scale
+import audio;             // Goose's bundled mixer</code></pre></div>
+  <p>Run <code>goose fetch yourprogram.goose</code> to fetch dependencies ahead of time, for example before going offline.</p>
+</section>
+<div class="next-page"><a class="button primary" href="../docs/">Read the guides</a><a href="../docs/#api">Browse the API reference</a></div>
 
   </article>
 </div>

@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Read common audio formats in Goose, export WAV and FLAC, synthesize sounds and load them into the bundled Goose mixer.">
+  <meta name="description" content="Inspect and decode WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A in Goose, export WAV and FLAC, play sounds through the bundled mixer, render headlessly and synthesize sound effects.">
   <meta name="theme-color" content="#101419">
   <meta property="og:title" content="Docs · Riffle">
-  <meta property="og:description" content="Read common audio formats in Goose, export WAV and FLAC, synthesize sounds and load them into the bundled Goose mixer.">
+  <meta property="og:description" content="Inspect and decode WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A in Goose, export WAV and FLAC, play sounds through the bundled mixer, render headlessly and synthesize sound effects.">
 
   <title>Docs · Riffle</title>
   <link rel="canonical" href="https://nicodes.github.io/riffle/docs/">
@@ -27,97 +27,702 @@
 <div class="docs-layout wrap">
   <aside class="on-page">
     <nav aria-label="On this page">
-      <details open><summary>Audio files</summary><div class="on-page-subsections" role="group" aria-label="Audio files topics"><a href="#audio-files">Formats</a>
-<a href="#reader">Inspect and read frames</a>
-<a href="#clips">Decode an owned clip</a>
-<a href="#export">Export audio</a>
+      <details open><summary>Audio files</summary><div class="on-page-subsections" role="group" aria-label="Audio files topics"><a href="#audio-files">Supported formats</a>
+<a href="#inspect">Inspect a file</a>
+<a href="#reader">Read frames</a>
+<a href="#clips">Decode a clip</a>
+<a href="#export">Export WAV and FLAC</a>
 <a href="#wav">WAV-specific calls</a></div></details>
-      <details open><summary>Playback</summary><div class="on-page-subsections" role="group" aria-label="Playback topics"><a href="#playback">Load a reusable sound</a>
-<a href="#mixer">Manage the mixer</a></div></details>
+      <details open><summary>Playback</summary><div class="on-page-subsections" role="group" aria-label="Playback topics"><a href="#playback">Load a sound</a>
+<a href="#mixer">The mixer lifecycle</a>
+<a href="#game-loop">Playback in a game loop</a>
+<a href="#embedding">Embed assets with embed_file</a></div></details>
+      <details open><summary>Headless and offline use</summary><div class="on-page-subsections" role="group" aria-label="Headless and offline use topics"><a href="#offline">Render the mixer to a file</a>
+<a href="#testing">Test audio code</a></div></details>
       <details open><summary>Synthesis</summary><div class="on-page-subsections" role="group" aria-label="Synthesis topics"><a href="#synthesis">Render a tone</a>
-<a href="#layering">Layer tones into a sound</a></div></details>
-      <details open><summary>Limits and errors</summary><div class="on-page-subsections" role="group" aria-label="Limits and errors topics"><a href="#handling">Frame limits</a>
+<a href="#layering">Layer tones into a sound</a>
+<a href="#cookbook">Cookbook of sound effects</a>
+<a href="#render-cookbook">Render the cookbook</a></div></details>
+      <details open><summary>Limits, input and errors</summary><div class="on-page-subsections" role="group" aria-label="Limits, input and errors topics"><a href="#handling">Frame limits</a>
+<a href="#untrusted">Untrusted input</a>
 <a href="#errors">Check results</a></div></details>
+      <details open><summary>API reference</summary><div class="on-page-subsections" role="group" aria-label="API reference topics"><a href="#api">Overview</a>
+<a href="#api-detect">Formats and generic audio calls</a>
+<a href="#api-clips">Clips, limits and WAV</a>
+<a href="#api-errors">Errors</a>
+<a href="#api-playback">riffle.playback</a>
+<a href="#api-synth">riffle.synth</a></div></details>
+      <details open><summary>Contribute</summary><div class="on-page-subsections" role="group" aria-label="Contribute topics"><a href="#contribute">Commands</a>
+<a href="#troubleshooting">Troubleshooting</a></div></details>
     </nav>
   </aside>
   <article class="article">
     <h1 class="visually-hidden">Docs</h1>
+<style>
+/* Riffle site-local styles. The shared theme files stay untouched. */
+.article table { width: 100%; border-collapse: collapse; margin: 1.1rem 0; font-size: .94rem; }
+.article th, .article td { text-align: left; vertical-align: top; padding: .6rem .75rem; border-bottom: 1px solid var(--line); }
+.article th { color: var(--text); background: var(--raised); font-weight: 650; }
+.article td { color: var(--muted); background: var(--panel); }
+.article td code, .article th code, .article li code, .article dd code, .article dt code {
+  color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em;
+}
+.article .table-scroll { overflow-x: auto; }
+.article ul, .article ol { color: var(--muted); max-width: 75ch; padding-left: 1.3rem; }
+.article li + li { margin-top: .35rem; }
+.article h3 { margin-top: 1.8rem; margin-bottom: .75rem; font-size: clamp(1.3rem, 2vw, 1.65rem); letter-spacing: -.025em; }
+.article section > h3:first-of-type { margin-top: 1.4rem; }
+.article dl { max-width: 75ch; }
+.article dt { margin-top: .85rem; color: var(--text); font-weight: 650; }
+.article dd { margin: .2rem 0 0; color: var(--muted); }
+.article .api-map { max-width: none; }
+.article .api-map dt { margin-top: 0; }
+.article .api-map dd a { color: inherit; }
+.api-entry { margin: 1rem 0; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); overflow: hidden; scroll-margin-top: 6rem; }
+.api-entry:target { border-color: var(--mint); }
+.api-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; padding: .55rem .9rem; background: var(--raised); font: 650 .95rem/1.4 var(--mono); }
+.api-head a:not(.api-source) { color: var(--text); text-decoration: none; }
+.api-kind { color: var(--lavender); font-weight: 500; }
+.api-source { margin-left: auto; font-weight: 400; font-size: .8rem; color: var(--muted); }
+.api-entry pre { overflow-x: auto; padding: .8rem .9rem; font: .88rem/1.6 var(--mono); border-bottom: 1px solid var(--line); }
+.api-entry p { padding: .75rem .9rem; max-width: none; }
+.sound-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; margin: 1.1rem 0; }
+.sound { padding: .8rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--panel); }
+.sound strong { display: block; color: var(--text); margin-bottom: .1rem; }
+.sound span { display: block; color: var(--muted); font-size: .88rem; margin-bottom: .55rem; }
+.sound audio { width: 100%; height: 2.4rem; }
+.home-body { padding-block: 1rem 4rem; }
+.home-body > section + section { margin-top: 3rem; padding-top: 2.4rem; border-top: 1px solid var(--line); }
+.home-body h2 { margin-bottom: .9rem; font-size: clamp(1.7rem, 3vw, 2.28rem); letter-spacing: -.044em; }
+.home-body p { max-width: 75ch; color: var(--muted); }
+.home-body p + p { margin-top: .85rem; }
+.home-body p code, .home-body dd code { color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em; }
+</style>
 <section>
   <h2 id="audio-files">Audio files</h2>
-  <h3 id="formats">Formats</h3>
-  <p>Riffle detects audio from the file bytes. All codecs are written in Goose. The playback adapter sends decoded samples to Goose’s bundled mixer.</p>
-  <dl>
-    <dt>WAV</dt>
-    <dd>Mono and stereo PCM16 and PCM24 RIFF/WAVE input, including qualifying PCM extensible files. Export writes PCM16.</dd>
-    <dt>FLAC</dt>
-    <dd>Native FLAC input with 4- through 32-bit samples and one to eight channels. Export writes losslessly compressed 24-bit PCM.</dd>
-    <dt>MP3</dt>
-    <dd>MPEG-1, MPEG-2, and MPEG-2.5 Layer III at standard bitrates, with Xing/LAME gapless metadata.</dd>
-    <dt>Ogg Vorbis</dt>
-    <dd>Single-stream Vorbis I with floor type 1 and one to eight channels.</dd>
-    <dt>Ogg Opus</dt>
-    <dd>Single-stream mono and stereo CELT packets. Output is 48 kHz, with pre-skip and end trimming. SILK and hybrid packets report <code>UnsupportedCodec</code>.</dd>
-    <dt>M4A</dt>
-    <dd>Mono and stereo AAC-LC with 1,024-sample frames in nonfragmented MP4-family files.</dd>
-  </dl>
-  <h3 id="reader">Inspect and read frames</h3>
-  <dl>
-    <dt><code>inspect_audio(bytes: const u8[:]) -&gt; AudioInfo, Error</code></dt>
-    <dd>Read the detected <code>format</code>, <code>sample_rate</code> in Hz, <code>channels</code>, <code>bits_per_sample</code>, and <code>frame_count</code>. A frame count of <code>-1</code> means the length is unknown at open. Lossy codecs report a source bit depth of zero.</dd>
-    <dt><code>open_audio(bytes: const u8[:]) -&gt; AudioReader, Error</code></dt>
-    <dd>Open an incremental decoder. Keep the encoded byte slice alive and unchanged while using the reader. Call <code>reader.info()</code> for its <code>AudioInfo</code>.</dd>
-    <dt><code>reader.read_frames(out: f32[:]) -&gt; i64, Error</code></dt>
-    <dd>Fill a buffer with normalized interleaved samples. A stereo frame uses two contiguous entries, left then right. Use a buffer whose length is a multiple of the channel count. A successful zero-frame read into a nonempty buffer marks the end. An error can accompany frames produced before the invalid portion of the file.</dd>
-  </dl>
-  <h3 id="clips">Decode an owned clip</h3>
-  <p><code>decode_audio(bytes, limits)</code> and <code>load_audio(path, limits)</code> return <code>Clip, Error</code>. A <code>Clip</code> owns its interleaved <code>f32[&gt;..]</code> samples and carries <code>sample_rate</code> and <code>channels</code>. Use <code>clip.frames()</code> to get its frame count.</p>
-  <h3 id="export">Export audio</h3>
-  <p><code>encode_audio(clip, format, limits)</code> returns <code>u8[&gt;..], Error</code>. <code>save_audio(path, clip, format, limits)</code> writes the file atomically and returns <code>Error</code>. Select <code>AudioFormat.Wav</code> or <code>AudioFormat.Flac</code>. Supply whole frames and finite samples between −1 and 1 inclusive. The encoder quantizes float samples to the selected output depth.</p>
+  <h3 id="formats">Supported formats</h3>
+  <p>Riffle detects the format from the file’s bytes, never from its name. Every codec is written in Goose. Decoded samples are normalized <code>f32</code> in the range −1 to 1, interleaved by channel.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Format</th><th><code>AudioFormat</code></th><th>Decode</th><th>Export</th><th>Length at open</th></tr></thead>
+    <tbody>
+      <tr><td>WAV</td><td><code>Wav</code></td><td>Mono and stereo PCM16 and PCM24 RIFF/WAVE, including PCM extensible files whose valid bits equal the container width and whose channel mask is unspecified, front-center mono, or front-left and front-right stereo. Unknown chunks are skipped. <code>RIFX</code> and <code>RF64</code> are rejected as <code>UnsupportedFormat</code>.</td><td>PCM16, mono or stereo</td><td>Known</td></tr>
+      <tr><td>FLAC</td><td><code>Flac</code></td><td>Native FLAC with 4- through 32-bit samples and one to eight channels.</td><td>Lossless 24-bit PCM, one to eight channels</td><td>Known</td></tr>
+      <tr><td>MP3</td><td><code>Mp3</code></td><td>MPEG-1, MPEG-2 and MPEG-2.5 Layer III at standard bitrates. An ID3v2 tag may precede the stream. Xing and LAME gapless metadata trims encoder delay and padding.</td><td>No</td><td>Known</td></tr>
+      <tr><td>Ogg Vorbis</td><td><code>Vorbis</code></td><td>Single-stream Vorbis I with floor type 1 and one to eight channels.</td><td>No</td><td>Unknown (<code>-1</code>)</td></tr>
+      <tr><td>Ogg Opus</td><td><code>Opus</code></td><td>Single-stream mono and stereo CELT packets. Output is always 48,000 Hz, with pre-skip and end trimming. SILK and hybrid packets, more than two channels and nonzero channel mapping families return <code>UnsupportedCodec</code>.</td><td>No</td><td>Unknown (<code>-1</code>)</td></tr>
+      <tr><td>M4A</td><td><code>Aac</code></td><td>Mono and stereo AAC-LC with 1,024-sample frames in nonfragmented MP4-family files.</td><td>No</td><td>Known</td></tr>
+    </tbody>
+  </table></div>
+  <p>Lossy formats report a source bit depth of 0. Float samples represent 16- and 24-bit source PCM exactly. A format that Riffle cannot identify returns <code>UnknownFormat</code>; a recognized container with a codec it does not decode returns <code>UnsupportedCodec</code> or <code>UnsupportedFormat</code>; a damaged file returns the format-specific <code>Invalid…</code> kind with the byte offset when known.</p>
+
+  <h3 id="inspect">Inspect a file</h3>
+  <p><code>inspect_audio(bytes)</code> returns an <code>AudioInfo</code> with the detected <code>format</code>, <code>sample_rate</code> in Hz, <code>channels</code>, <code>bits_per_sample</code> and <code>frame_count</code>. It reads only as much as detection and the header need. A frame count of <code>-1</code> means the length is unknown at open.</p>
+<div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>inspect a path</strong><button type="button" class="copy" data-copy aria-label="Copy snippet" hidden></button></div><pre tabindex="0"><code>import riffle from "nicodes/riffle@v0.3.0";
+import os;
+
+fn main() {
+    var bytes: u8[>..] = [];
+    guard read_file("track.ogg", bytes) else { write_stderr("could not read track.ogg\n"); exit(1); }
+    let info, err = riffle::inspect_audio(bytes);
+    guard err.ok() else { write_stderr(str(err, "\n")); exit(1); }
+    print(info.format, " ", info.sample_rate, " Hz, ", info.channels, " channel(s)");
+}</code></pre></div>
+  <p>For a file embedded at compile time, pass <code>embed_file("cue.wav")</code> as the bytes, as in the <a href="../start/#inspect">Quickstart</a>. Any bytes work, including data received over a network.</p>
+
+  <h3 id="reader">Read frames</h3>
+  <p><code>open_audio(bytes)</code> opens an incremental decoder. <code>reader.read_frames(out)</code> fills a buffer you own with interleaved samples and returns how many <em>frames</em> it wrote. Use a nonempty buffer whose length is a multiple of the channel count. A successful read of zero frames marks the end. A stereo frame occupies two entries, left then right.</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>frames.goose</strong><button type="button" class="copy" data-copy aria-label="Copy frames.goose" hidden></button></div><pre tabindex="0"><code>import riffle from &quot;nicodes/riffle@v0.3.0&quot;;
+import os;
+
+fn run() -&gt; i32 {
+    let arguments = args();
+    guard arguments.len == 2 else { write_stderr(&quot;usage: goose run frames.goose -- audio-file\n&quot;); return 2; }
+
+    // The reader borrows these bytes, so keep them alive while reading.
+    var bytes: u8[&gt;..] = [];
+    guard read_file(arguments[1], bytes) else { write_stderr(str(arguments[1], &quot;: could not read file\n&quot;)); return 1; }
+    var reader, err = riffle::open_audio(bytes);
+    guard err.ok() else { write_stderr(str(arguments[1], &quot;: &quot;, err, &quot;\n&quot;)); return 1; }
+
+    let info = reader.info();
+    print(info.format, &quot;: &quot;, info.channels, &quot; channel(s), &quot;, info.sample_rate, &quot; Hz, frame count &quot;, info.frame_count);
+
+    // 1,024 frames at a time; the buffer length is a multiple of the channel count.
+    var buffer: f32[&gt;..] = [];
+    buffer.resize(1024 * info.channels, 0.0);
+    var total: i64 = 0;
+    var peak:  f32 = 0.0;
+    while true {
+        let count, read_err = reader.read_frames(buffer);
+        guard read_err.ok() else { write_stderr(str(arguments[1], &quot;: &quot;, read_err, &quot;\n&quot;)); return 1; }
+        if count == 0 { break; }
+        for i in count * info.channels { peak = max(peak, abs(buffer[i])); }
+        total += count;
+    }
+    print(total, &quot; frames decoded, peak &quot;, peak);
+    return 0;
+}
+
+fn main() { exit(run()); }</code></pre></div>
+  <ul>
+    <li>The reader borrows the encoded bytes. Keep the slice alive and unchanged until you finish.</li>
+    <li>The unused tail of the buffer is left unchanged after a short read.</li>
+    <li>An error can accompany frames produced before the damaged part of a file, so use the returned count and the error together. After a decoding error, later reads keep returning it.</li>
+    <li>A buffer that is not whole frames returns <code>ErrorKind.InvalidBuffer</code> without disturbing the reader.</li>
+  </ul>
+
+  <h3 id="clips">Decode a clip</h3>
+  <p><code>decode_audio(bytes, limits)</code> and <code>load_audio(path, limits)</code> return an owned <code>Clip, Error</code>. A <code>Clip</code> holds interleaved <code>f32</code> <code>samples</code> with <code>sample_rate</code> and <code>channels</code>. <code>clip.frames()</code> returns the frame count. Use clips for processing, mixing, export and playback. Use the reader when you only need to scan or stream.</p>
+<div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>decode a clip</strong><button type="button" class="copy" data-copy aria-label="Copy snippet" hidden></button></div><pre tabindex="0"><code>let clip, err = riffle::load_audio("music.flac", riffle::Limits { max_frames: 10 * 48000 });
+guard err.ok() else { write_stderr(str(err, "\n")); exit(1); }
+print(clip.frames(), " frames, ", clip.channels, " channel(s), ", clip.sample_rate, " Hz");</code></pre></div>
+
+  <h3 id="export">Export WAV and FLAC</h3>
+  <p><code>encode_audio(clip, format, limits)</code> returns <code>u8[&gt;..], Error</code>. <code>save_audio(path, clip, format, limits)</code> writes the file atomically and returns <code>Error</code>. Select <code>AudioFormat.Wav</code> for PCM16 or <code>AudioFormat.Flac</code> for lossless 24-bit FLAC. Clips must have whole frames and finite samples from −1 to 1 inclusive; the encoder rounds to the output depth. WAV export takes mono or stereo; FLAC takes one to eight channels at up to 1,048,575 Hz and must not be empty. Other formats return <code>UnsupportedCodec</code>.</p>
+  <p>This program decodes any supported file and writes WAV or FLAC, chosen by the output name. Download <a href="../assets/convert.goose" download>convert.goose</a>.</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>convert.goose</strong><button type="button" class="copy" data-copy aria-label="Copy convert.goose" hidden></button></div><pre tabindex="0"><code>import riffle from &quot;nicodes/riffle@v0.3.0&quot;;
+import os;
+
+// Decode any supported file and export it as WAV or FLAC, chosen by the output extension.
+fn run() -&gt; i32 {
+    let arguments = args();
+    guard arguments.len == 3 else { write_stderr(&quot;usage: goose run convert.goose -- input output.(wav|flac)\n&quot;); return 2; }
+
+    // Refuse anything longer than 60 seconds at 48 kHz.
+    let limits = riffle::Limits { max_frames: 60 * 48000 };
+    let clip, err = riffle::load_audio(arguments[1], limits);
+    guard err.ok() else { write_stderr(str(arguments[1], &quot;: &quot;, err, &quot;\n&quot;)); return 1; }
+    print(clip.frames(), &quot; frames, &quot;, clip.channels, &quot; channel(s), &quot;, clip.sample_rate, &quot; Hz&quot;);
+
+    let output = arguments[2];
+    let format = if output.len &gt; 5 &amp;&amp; output[output.len - 5..] == &quot;.flac&quot; { riffle::AudioFormat.Flac } else { riffle::AudioFormat.Wav };
+    let save_err = riffle::save_audio(output, clip, format, limits);
+    guard save_err.ok() else { write_stderr(str(output, &quot;: &quot;, save_err, &quot;\n&quot;)); return 1; }
+    print(&quot;wrote &quot;, output, &quot; as &quot;, format);
+    return 0;
+}
+
+fn main() { exit(run()); }</code></pre></div>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run convert.goose -- track.opus track.flac</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>7200 frames, 1 channel(s), 48000 Hz
+wrote track.flac as AudioFormat.Flac</pre></figure>
+
   <h3 id="wav">WAV-specific calls</h3>
-  <p><code>open_wav</code>, <code>decode_wav</code>, <code>load_wav</code>, <code>encode_wav</code>, and <code>save_wav</code> are available for WAV-specific code. <code>open_wav</code> returns <code>WavReader</code>, whose <code>info()</code> reports <code>WavEncoding.Pcm16</code> or <code>WavEncoding.Pcm24</code>.</p>
-  <p>PCM extensible WAV input requires matching valid bits and container width. The channel mask can be unspecified, front-center mono, or front-left and front-right stereo.</p>
+  <p><code>open_wav</code>, <code>decode_wav</code>, <code>load_wav</code>, <code>encode_wav</code> and <code>save_wav</code> are for code that handles WAV only. <code>open_wav</code> returns a <code>WavReader</code> whose <code>info()</code> reports a <code>WavInfo</code> with <code>WavEncoding.Pcm16</code> or <code>Pcm24</code>. <code>save_wav</code> is the usual way to write a synthesized or rendered clip. WAV reading and writing have no dependency on the other codecs.</p>
 </section>
+
 <section>
   <h2 id="playback">Playback</h2>
-  <h3 id="sounds">Load a reusable sound</h3>
-  <p>Use the Riffle import shown in the <a href="../start/#inspect">Quickstart</a>, then add <code>import riffle.playback;</code> and <code>import audio;</code>. <code>riffle::load_sound(path, limits)</code> reads a file and <code>riffle::decode_sound(bytes, limits)</code> accepts in-memory audio. Both return <code>audio::Sound, riffle::Error</code> and accept nonempty mono and stereo clips at 8,000 through 192,000 Hz.</p>
-  <h3 id="mixer">Manage the mixer</h3>
+  <p>Add <code>import riffle.playback;</code> and <code>import audio;</code> to the Riffle import. Riffle creates <code>audio::Sound</code> values; the <code>audio</code> module, which ships with Goose, mixes and outputs them. Call every <code>audio</code> function from the main thread.</p>
+  <h3 id="sounds">Load a sound</h3>
+  <p><code>riffle::load_sound(path, limits)</code> reads a file, <code>riffle::decode_sound(bytes, limits)</code> accepts bytes already in memory, and <code>riffle::sound_from_clip(clip)</code> uses a clip you built (for example from the <a href="#synthesis">synthesizer</a>). Each returns <code>audio::Sound, riffle::Error</code> and needs the mixer open. A clip must be nonempty, mono or stereo, at 8,000 through 192,000 Hz; anything else returns <code>ErrorKind.Playback</code> with the reason in <code>err.detail</code>. The mixer copies the samples, so the clip can be freed afterwards. Any supported format loads the same way, including MP3 and Ogg.</p>
+  <h3 id="mixer">The mixer lifecycle</h3>
   <ol>
-    <li>Open Goose’s mixer with <code>audio::open()</code> once for your application.</li>
-    <li>Load each sound on the main thread and retain the sound handle for reuse.</li>
-    <li>Call <code>audio::play(sound)</code> to start a voice. Keep the returned voice handle when you need to control that instance.</li>
-    <li>Call <code>audio::release_sound(sound)</code> when the asset unloads and <code>audio::close()</code> when the application is done with the mixer. Releasing a sound also stops its active voices.</li>
+    <li><code>audio::open()</code> once at startup. It returns <code>false</code> when there is no usable device; <code>audio::error()</code> says why. Only one mixer can be open. Pass a rate from 8,000 to 192,000 Hz to override the 48,000 Hz default.</li>
+    <li>Load each sound once and keep its handle. The mixer holds up to 256 sounds.</li>
+    <li><code>audio::play(sound, volume, pan, pitch, looping)</code> starts an independent voice and returns an <code>audio::Voice</code>. Up to 64 voices play at once and a failed start returns a voice with <code>id == 0</code>.</li>
+    <li>Control a voice with <code>audio::set_voice</code>, <code>audio::stop</code> and <code>audio::playing</code>, or end everything with <code>audio::stop_all()</code>.</li>
+    <li><code>audio::release_sound(sound)</code> when the asset unloads (this also stops its voices) and <code>audio::close()</code> when the application is done.</li>
   </ol>
-  <p>Use <code>audio::open_offline()</code> and <code>audio::render(out)</code> for tests that drive the mixer without opening an audio device. See the <a href="https://github.com/nicodes/riffle/blob/main/examples/play.goose">playback example</a> for the main-thread setup and teardown.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Parameter</th><th>Range</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>volume</code></td><td>0 to 1</td><td>Gain of the voice. Voices sum and the output clips to [−1, 1].</td></tr>
+      <tr><td><code>pan</code></td><td>−1 to 1</td><td>−1 is left, 0 centered, 1 right. Pan attenuates the opposite side. Mono sounds duplicate into both sides.</td></tr>
+      <tr><td><code>pitch</code></td><td>0.125 to 8</td><td>Playback speed. It changes duration and pitch together.</td></tr>
+      <tr><td><code>looping</code></td><td>bool</td><td>Repeat until stopped.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Handles are never reused after release or close, so a stale voice is harmless to stop or query. Playback is linear-interpolated sound-effect mixing, not a music resampler.</p>
+  <h3 id="game-loop">Playback in a game loop</h3>
+  <p>Open the mixer and load assets before the loop, play from game events inside it, and release on the way out with <code>defer</code>. If the device cannot open, keep running silently: skip loading and playing. Download <a href="../assets/game.goose" download>game.goose</a> with <a href="../assets/cue.wav" download>cue.wav</a>.</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>game.goose</strong><button type="button" class="copy" data-copy aria-label="Copy game.goose" hidden></button></div><pre tabindex="0"><code>import riffle from &quot;nicodes/riffle@v0.3.0&quot;;
+import riffle.playback;
+import audio;
+import os;
+
+// Assets embedded at compile time: nothing to ship beside the executable.
+let COIN = embed_file(&quot;cue.wav&quot;);
+
+struct Sounds { coin: audio::Sound }
+
+fn load_sounds() -&gt; Sounds, riffle::Error {
+    let coin, err = riffle::decode_sound(COIN);
+    return Sounds { coin }, err;
+}
+
+fn main() {
+    // 1. Open the mixer once, on the main thread. Falls back to silence when no device exists.
+    let have_audio = audio::open();
+    if !have_audio { write_stderr(str(&quot;no audio: &quot;, audio::error(), &quot;\n&quot;)); }
+    defer audio::close();
+
+    // 2. Load once at startup (or when a level&#x27;s assets load) and keep the handles.
+    var sounds = Sounds { audio::Sound { id: 0 } };
+    if have_audio {
+        let loaded, err = load_sounds();
+        guard err.ok() else { write_stderr(str(err, &quot;\n&quot;)); exit(1); }
+        sounds = loaded;
+    }
+    defer audio::release_sound(sounds.coin);
+
+    // 3. Game loop: start voices when events happen; vary pan and pitch for variety.
+    var music = audio::Voice { id: 0 };
+    for frame in 90 {
+        if frame == 0 &amp;&amp; have_audio { music = audio::play(sounds.coin, 0.4, 0.0, 0.5, true); }
+        if frame % 30 == 10 &amp;&amp; have_audio {
+            let voice = audio::play(sounds.coin, 0.8, if frame % 60 == 10 { -0.5 } else { 0.5 });
+            if voice.id == 0 { write_stderr(str(audio::error(), &quot;\n&quot;)); }
+        }
+        if frame == 80 &amp;&amp; have_audio { audio::stop(music); }
+        sleep_ms(16);
+    }
+    audio::stop_all();
+}</code></pre></div>
+  <ul>
+    <li>Keep sound handles in a struct created once. Play a sound as often as needed without reloading it.</li>
+    <li>Vary <code>pan</code> and <code>pitch</code> slightly between plays so repeated effects do not sound identical.</li>
+    <li><code>audio::playing(voice)</code> tells you when a one-shot ends. After the last voice stops, wait a moment before closing so buffered samples reach the device; the <a href="https://github.com/nicodes/riffle/blob/main/examples/play.goose">playback example</a> uses 100 ms.</li>
+    <li>Sound loading and mixer calls belong on the main thread. Goose rejects native audio calls from <code>thread_fn</code> at compile time.</li>
+  </ul>
+  <h3 id="embedding">Embed assets with embed_file</h3>
+  <p><code>embed_file("path")</code> includes a file’s bytes in the program at compile time. The path is relative to the source file that calls it. Combine it with <code>decode_sound</code>, <code>decode_audio</code> or <code>open_audio</code> to ship a single executable with its sounds inside, as in the game loop above: <code>let COIN = embed_file("cue.wav");</code> then <code>riffle::decode_sound(COIN)</code>. Embedded bytes are compiled in, so use the same decoders and limits as any other input, and prefer short effects. Run <code>goose build</code> to produce the self-contained binary.</p>
 </section>
+
+<section>
+  <h2 id="offline">Headless and offline use</h2>
+  <p>Nothing in Riffle needs a speaker. Decoding, export and synthesis are plain functions. The mixer has an offline mode that is the same engine with no device and no thread.</p>
+  <h3 id="offline-render">Render the mixer to a file</h3>
+  <p><code>audio::open_offline(rate)</code> opens the mixer without SDL, a device or a background thread. <code>audio::render(out)</code> advances it synchronously, filling an even-length <code>f32</code> slice with interleaved stereo output and advancing by half its length in frames. Start voices between renders to place them in time. Wrap the result in a <code>Clip</code> with two channels and write it with <code>save_wav</code>. Download <a href="../assets/offline.goose" download>offline.goose</a>.</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>offline.goose</strong><button type="button" class="copy" data-copy aria-label="Copy offline.goose" hidden></button></div><pre tabindex="0"><code>import riffle from &quot;nicodes/riffle@v0.3.0&quot;;
+import riffle.playback;
+import audio;
+import os;
+
+// Render what the mixer would play into a WAV, with no audio device or speakers.
+fn run() -&gt; i32 {
+    let arguments = args();
+    guard arguments.len == 3 else { write_stderr(&quot;usage: goose run offline.goose -- input-audio output.wav\n&quot;); return 2; }
+
+    guard audio::open_offline(48000) else { write_stderr(str(audio::error(), &quot;\n&quot;)); return 1; }
+    defer audio::close();
+    let sound, err = riffle::load_sound(arguments[1]);
+    guard err.ok() else { write_stderr(str(arguments[1], &quot;: &quot;, err, &quot;\n&quot;)); return 1; }
+
+    // Two overlapping voices: one centered, one panned right and a fifth higher, starting 0.1 s later.
+    audio::play(sound, 0.6);
+    var out = riffle::Clip { sample_rate: 48000, channels: 2, .. };
+    out.samples.resize(2 * 4800, 0.0);              // 0.1 s of stereo frames
+    guard audio::render(out.samples) else { write_stderr(str(audio::error(), &quot;\n&quot;)); return 1; }
+    audio::play(sound, 0.6, 0.8, 1.5);
+    var rest: f32[&gt;..] = [];
+    rest.resize(2 * 9600, 0.0);                     // 0.2 s more
+    guard audio::render(rest) else { write_stderr(str(audio::error(), &quot;\n&quot;)); return 1; }
+    out.samples.append(rest);
+
+    let saved = riffle::save_wav(arguments[2], out);
+    guard saved.ok() else { write_stderr(str(arguments[2], &quot;: &quot;, saved, &quot;\n&quot;)); return 1; }
+    print(out.frames(), &quot; stereo frames written to &quot;, arguments[2]);
+    return 0;
+}
+
+fn main() { exit(run()); }</code></pre></div>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run offline.goose -- cue.wav mix.wav</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>14400 stereo frames written to mix.wav</pre></figure>
+  <h3 id="testing">Test audio code</h3>
+  <p>Offline rendering makes sound behavior assertable: exact sample values, exact completion boundaries, and deterministic synthesis. Run test programs with <code>goose run --offline --debug</code> so overflow and range errors name the failing line. Download <a href="../assets/sound_test.goose" download>sound_test.goose</a>.</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>sound_test.goose</strong><button type="button" class="copy" data-copy aria-label="Copy sound_test.goose" hidden></button></div><pre tabindex="0"><code>import riffle from &quot;nicodes/riffle@v0.3.0&quot;;
+import riffle.synth;
+import riffle.playback;
+import audio;
+
+fn blip() -&gt; riffle::Clip, riffle::Error {
+    return riffle::synth_tone(riffle::Tone { wave: riffle::Wave.Triangle, frequency: 880.0, duration: 0.05, .. });
+}
+
+fn peak(samples: const f32[:]) -&gt; f32 {
+    var result: f32 = 0.0;
+    for sample in samples { result = max(result, abs(sample)); }
+    return result;
+}
+
+fn main() {
+    // Synthesis is deterministic: the same Tone renders the same samples.
+    let first, e1 = blip();
+    let second, e2 = blip();
+    assert(e1.ok() &amp;&amp; e2.ok());
+    assert(first.samples == second.samples);
+    assert(peak(first.samples) &gt; 0.1);
+
+    // The mixer runs offline: no device, exact frame counts.
+    assert(audio::open_offline(44100));
+    defer audio::close();
+    let sound, err = riffle::sound_from_clip(first);
+    assert(err.ok());
+    let voice = audio::play(sound);
+    assert(audio::playing(voice));
+    var out: f32[2 * 44100] = [0.0; 2 * 44100]; // one second of stereo
+    assert(audio::render(out));
+    assert(peak(out) &gt; 0.1);
+    assert(!audio::playing(voice));                // the 50 ms voice finished within the second
+
+    // Errors are values you can assert on.
+    let _, bad = riffle::synth_tone(riffle::Tone { frequency: 0.0, .. });
+    assert(bad.kind == riffle::ErrorKind.InvalidTone);
+    print(&quot;ok&quot;);
+}</code></pre></div>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run --offline --debug sound_test.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>ok</pre></figure>
+  <ul>
+    <li>Compare whole sample arrays for exact expectations, or a peak or RMS for “makes sound”.</li>
+    <li>Assert on <code>err.kind</code> and <code>err.byte_offset</code> for malformed-input tests rather than on message text.</li>
+    <li>Use <code>audio::open_offline</code> in CI. For a program that opens a real mixer in a headless job, set <code>SDL_AUDIO_DRIVER=dummy</code> in the environment.</li>
+  </ul>
+</section>
+
 <section>
   <h2 id="synthesis">Synthesis</h2>
+  <p>Add <code>import riffle.synth;</code> to make sounds without audio files. It needs no mixer and no audio device, so asset tools use it too.</p>
   <h3 id="tones">Render a tone</h3>
-  <p>Add <code>import riffle.synth;</code> to make sounds without audio files. It needs no mixer or audio device, so asset tools can use it too. <code>riffle::synth_tone(tone, limits)</code> renders a <code>riffle::Tone</code> into a mono <code>Clip, Error</code>. The result is deterministic: the same tone gives the same samples on every run.</p>
-  <dl>
-    <dt><code>wave</code></dt>
-    <dd><code>Wave.Sine</code>, <code>Square</code>, <code>Saw</code>, <code>Triangle</code> or <code>Noise</code>. Square and saw edges are band-limited. For noise, <code>frequency</code> is how often a new random value is picked (0 picks one every sample), and <code>seed</code> selects the sequence.</dd>
-    <dt><code>frequency</code>, <code>end_frequency</code></dt>
-    <dd>Start pitch in Hz. A nonzero <code>end_frequency</code> glides evenly in pitch to it by the end of <code>duration</code>. <code>jump_semitones</code> and <code>jump_time</code> step the pitch once, and <code>vibrato_rate</code> (Hz) with <code>vibrato_depth</code> (semitones) wobbles it.</dd>
-    <dt><code>duty</code>, <code>duty_end</code></dt>
-    <dd>Square pulse width from 0.01 to 0.99, optionally swept by the end of the note.</dd>
-    <dt><code>lowpass</code>, <code>lowpass_end</code>, <code>highpass</code></dt>
-    <dd>One-pole filter cutoffs in Hz. Zero turns a filter off. A nonzero <code>lowpass_end</code> sweeps the low-pass cutoff.</dd>
-    <dt><code>envelope</code></dt>
-    <dd>Linear <code>attack</code>, <code>decay</code> and <code>release</code> times in seconds around a <code>sustain</code> level. The note is held for <code>duration</code> and then rings out for <code>release</code>.</dd>
-    <dt><code>volume</code>, <code>sample_rate</code></dt>
-    <dd>Peak level from 0 to 1 and the rate from 8,000 to 192,000 Hz.</dd>
-  </dl>
-  <p>Invalid tones return <code>ErrorKind.InvalidTone</code> with the field that is out of range. Rendering also respects <code>Limits.max_frames</code>.</p>
+  <p><code>riffle::synth_tone(tone, limits)</code> renders a <code>riffle::Tone</code> into a mono <code>Clip, Error</code>. The result is deterministic: the same tone gives the same samples on every run and every machine. Construct a tone with named fields and end the literal with <code>..</code> to take defaults for the rest.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Field</th><th>Default</th><th>Range</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td><code>wave</code></td><td><code>Square</code></td><td>Sine, Square, Saw, Triangle, Noise</td><td>Oscillator shape. Square and saw are band-limited.</td></tr>
+      <tr><td><code>frequency</code></td><td>440</td><td>1 Hz to Nyquist (noise: 0 to 1e9)</td><td>Start pitch in Hz. For noise, how often a new random value is picked; 0 picks one every sample, so lower is rougher.</td></tr>
+      <tr><td><code>end_frequency</code></td><td>0</td><td>0 or up to Nyquist</td><td>When above 0, glide evenly in pitch (exponentially) to it by the end of <code>duration</code>.</td></tr>
+      <tr><td><code>jump_semitones</code>, <code>jump_time</code></td><td>0, 0</td><td>−96 to 96; 0 to 600 s</td><td>Shift pitch once, <code>jump_time</code> seconds in. A chirp or coin step.</td></tr>
+      <tr><td><code>vibrato_rate</code>, <code>vibrato_depth</code></td><td>0, 0</td><td>0 to 100 Hz; 0 to 24 semitones</td><td>Pitch wobble of that speed and size.</td></tr>
+      <tr><td><code>duration</code></td><td>0.2</td><td>0 to 600 s</td><td>How long the note is held. It then rings out for <code>envelope.release</code>.</td></tr>
+      <tr><td><code>duty</code>, <code>duty_end</code></td><td>0.5, 0</td><td>0.01 to 0.99; 0 or 0.01 to 0.99</td><td>Square pulse width. A nonzero <code>duty_end</code> sweeps it by the end of <code>duration</code>.</td></tr>
+      <tr><td><code>lowpass</code>, <code>lowpass_end</code>, <code>highpass</code></td><td>0, 0, 0</td><td>0 to Nyquist</td><td>One-pole filter cutoffs in Hz. 0 turns a filter off. A nonzero <code>lowpass_end</code> sweeps the low-pass cutoff exponentially.</td></tr>
+      <tr><td><code>envelope</code></td><td>5 ms, 50 ms, 0.7, 50 ms</td><td>times 0 to 600 s; sustain 0 to 1</td><td>Linear <code>attack</code>, <code>decay</code>, <code>sustain</code> level and <code>release</code>.</td></tr>
+      <tr><td><code>volume</code></td><td>0.5</td><td>0 to 1</td><td>Peak level.</td></tr>
+      <tr><td><code>sample_rate</code></td><td>44100</td><td>8,000 to 192,000</td><td>Output rate in Hz.</td></tr>
+      <tr><td><code>seed</code></td><td>1</td><td>any <code>u64</code></td><td>Selects the noise sequence.</td></tr>
+    </tbody>
+  </table></div>
+  <p>A tone is <code>duration + release</code> seconds long, at <code>sample_rate</code> frames per second. A field outside its range returns <code>ErrorKind.InvalidTone</code> with the field named in <code>err.detail</code>. Rendering also respects <code>Limits.max_frames</code> (<code>TooLarge</code>).</p>
   <h3 id="layering">Layer tones into a sound</h3>
-  <p><code>riffle::silence(seconds, sample_rate)</code> makes an empty mono clip. <code>riffle::mix_into(target, source, offset, gain)</code> adds a clip into another starting <code>offset</code> seconds in, growing the target when needed and clamping the sum to the valid range. <code>riffle::scale(clip, gain)</code> changes loudness. A chord, an arpeggio or a layered effect is a few tones mixed into one clip. Pass the clip to <code>save_wav</code> to export it, or to <code>riffle::sound_from_clip(clip)</code> (from <code>riffle.playback</code>) for a playable <code>audio::Sound</code>. The <a href="https://github.com/nicodes/riffle/blob/main/examples/synth.goose">synthesis example</a> renders a two-note chime.</p>
+  <p><code>riffle::silence(seconds, sample_rate)</code> makes an empty mono clip. <code>riffle::mix_into(target, source, offset, gain)</code> adds a clip into another, starting <code>offset</code> seconds in, growing the target when needed and clamping the sum to [−1, 1]. <code>riffle::scale(clip, gain)</code> changes loudness in place. Both clips in a mix must be mono at one sample rate. A chord, an arpeggio or a layered effect is a few tones mixed into one clip.</p>
+  <p>Export the result with <code>save_wav</code> or <code>save_audio</code>, or pass it to <code>riffle::sound_from_clip(clip)</code> from <code>riffle.playback</code> for a playable <code>audio::Sound</code>. The <a href="https://github.com/nicodes/riffle/blob/main/examples/synth.goose">synthesis example</a> renders a two-note chime this way.</p>
+  <h3 id="cookbook">Cookbook of sound effects</h3>
+  <p>Nine effects, each a few fields. Every player below plays a WAV that <a href="../assets/sfx.goose">sfx.goose</a> rendered with exactly this code. Tweak a number, rerun, and listen.</p>
+
+  <p><strong>Coin</strong> — a high square blip that steps up a fifth after 60 ms. A <code>jump_semitones</code> step is the classic pickup sound; a short, bright envelope keeps it crisp.</p>
+  <p><audio controls preload="none" src="../assets/coin.wav" aria-label="Play the coin sound"></audio></p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>coin from sfx.goose</strong><button type="button" class="copy" data-copy aria-label="Copy coin from sfx.goose" hidden></button></div><pre tabindex="0"><code>fn coin() -&gt; riffle::Clip, riffle::Error {
+    return riffle::synth_tone(riffle::Tone {
+        wave:     riffle::Wave.Square, frequency: 988.0, jump_semitones: 5.0, jump_time: 0.06, duration: 0.2, duty: 0.25,
+        envelope: riffle::Envelope { attack: 0.001, decay: 0.05, sustain: 0.5, release: 0.1 }, volume: 0.5, ..
+    });
+}</code></pre></div>
+  <p><strong>Jump</strong> — a square glide from 220 to 660 Hz. <code>end_frequency</code> glides evenly in pitch.</p>
+  <p><audio controls preload="none" src="../assets/jump.wav" aria-label="Play the jump sound"></audio></p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>jump from sfx.goose</strong><button type="button" class="copy" data-copy aria-label="Copy jump from sfx.goose" hidden></button></div><pre tabindex="0"><code>fn jump() -&gt; riffle::Clip, riffle::Error {
+    return riffle::synth_tone(riffle::Tone {
+        wave:     riffle::Wave.Square, frequency: 220.0, end_frequency: 660.0, duration: 0.16, duty: 0.4,
+        envelope: riffle::Envelope { attack: 0.002, decay: 0.04, sustain: 0.6, release: 0.05 }, volume: 0.5, ..
+    });
+}</code></pre></div>
+  <p><strong>Laser</strong> — a saw falling from 1,800 to 180 Hz while the low-pass sweeps closed with <code>lowpass_end</code>.</p>
+  <p><audio controls preload="none" src="../assets/laser.wav" aria-label="Play the laser sound"></audio></p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>laser from sfx.goose</strong><button type="button" class="copy" data-copy aria-label="Copy laser from sfx.goose" hidden></button></div><pre tabindex="0"><code>fn laser() -&gt; riffle::Clip, riffle::Error {
+    return riffle::synth_tone(riffle::Tone {
+        wave:     riffle::Wave.Saw, frequency: 1800.0, end_frequency: 180.0, duration: 0.2,
+        lowpass:  6000.0, lowpass_end: 800.0,
+        envelope: riffle::Envelope { attack: 0.001, decay: 0.05, sustain: 0.6, release: 0.06 }, volume: 0.45, ..
+    });
+}</code></pre></div>
+  <p><strong>Explosion</strong> — noise whose rate and low-pass both fall. The <code>seed</code> picks the texture; change it for a different blast.</p>
+  <p><audio controls preload="none" src="../assets/explosion.wav" aria-label="Play the explosion sound"></audio></p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>explosion from sfx.goose</strong><button type="button" class="copy" data-copy aria-label="Copy explosion from sfx.goose" hidden></button></div><pre tabindex="0"><code>fn explosion() -&gt; riffle::Clip, riffle::Error {
+    return riffle::synth_tone(riffle::Tone {
+        wave:     riffle::Wave.Noise, frequency: 1500.0, end_frequency: 200.0, duration: 0.5,
+        lowpass:  3000.0, lowpass_end: 150.0, seed: 7,
+        envelope: riffle::Envelope { attack: 0.002, decay: 0.35, sustain: 0.2, release: 0.2 }, volume: 0.8, ..
+    });
+}</code></pre></div>
+  <p><strong>Hit</strong> — 40 ms of high-passed noise with an instant attack and no sustain.</p>
+  <p><audio controls preload="none" src="../assets/hit.wav" aria-label="Play the hit sound"></audio></p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>hit from sfx.goose</strong><button type="button" class="copy" data-copy aria-label="Copy hit from sfx.goose" hidden></button></div><pre tabindex="0"><code>fn hit() -&gt; riffle::Clip, riffle::Error {
+    return riffle::synth_tone(riffle::Tone {
+        wave:     riffle::Wave.Noise, frequency: 4000.0, duration: 0.04, highpass: 600.0, seed: 3,
+        envelope: riffle::Envelope { attack: 0.0, decay: 0.03, sustain: 0.0, release: 0.02 }, volume: 0.6, ..
+    });
+}</code></pre></div>
+  <p><strong>Menu blip</strong> — a soft triangle. Triangle and sine are quieter and rounder than square or saw.</p>
+  <p><audio controls preload="none" src="../assets/blip.wav" aria-label="Play the menu blip sound"></audio></p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>blip from sfx.goose</strong><button type="button" class="copy" data-copy aria-label="Copy blip from sfx.goose" hidden></button></div><pre tabindex="0"><code>fn blip() -&gt; riffle::Clip, riffle::Error {
+    return riffle::synth_tone(riffle::Tone {
+        wave:     riffle::Wave.Triangle, frequency: 880.0, duration: 0.05,
+        envelope: riffle::Envelope { attack: 0.002, decay: 0.02, sustain: 0.6, release: 0.03 }, volume: 0.6, ..
+    });
+}</code></pre></div>
+  <p><strong>Alarm</strong> — a sine with 6 Hz vibrato three semitones deep.</p>
+  <p><audio controls preload="none" src="../assets/alarm.wav" aria-label="Play the alarm sound"></audio></p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>alarm from sfx.goose</strong><button type="button" class="copy" data-copy aria-label="Copy alarm from sfx.goose" hidden></button></div><pre tabindex="0"><code>fn alarm() -&gt; riffle::Clip, riffle::Error {
+    return riffle::synth_tone(riffle::Tone {
+        wave:     riffle::Wave.Sine, frequency: 660.0, vibrato_rate: 6.0, vibrato_depth: 3.0, duration: 0.7,
+        envelope: riffle::Envelope { attack: 0.02, decay: 0.05, sustain: 0.8, release: 0.1 }, volume: 0.5, ..
+    });
+}</code></pre></div>
+  <p><strong>Growl</strong> — a low square whose pulse width sweeps from 0.1 to 0.5 under a low-pass.</p>
+  <p><audio controls preload="none" src="../assets/growl.wav" aria-label="Play the growl sound"></audio></p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>growl from sfx.goose</strong><button type="button" class="copy" data-copy aria-label="Copy growl from sfx.goose" hidden></button></div><pre tabindex="0"><code>fn growl() -&gt; riffle::Clip, riffle::Error {
+    return riffle::synth_tone(riffle::Tone {
+        wave:     riffle::Wave.Square, frequency: 70.0, duty: 0.1, duty_end: 0.5, duration: 0.5,
+        lowpass:  900.0,
+        envelope: riffle::Envelope { attack: 0.02, decay: 0.1, sustain: 0.7, release: 0.15 }, volume: 0.6, ..
+    });
+}</code></pre></div>
+  <p><strong>Power-up</strong> — four notes of one shape placed 70 ms apart with <code>mix_into</code>, which makes an arpeggio.</p>
+  <p><audio controls preload="none" src="../assets/powerup.wav" aria-label="Play the power-up sound"></audio></p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>powerup from sfx.goose</strong><button type="button" class="copy" data-copy aria-label="Copy powerup from sfx.goose" hidden></button></div><pre tabindex="0"><code>fn powerup() -&gt; riffle::Clip, riffle::Error {
+    var track, error = riffle::silence(0.5);
+    guard error.ok() else { return track, error; }
+    let notes: f64[4] = [392.0, 523.25, 659.25, 783.99];
+    for i in notes.len {
+        let note, note_error = riffle::synth_tone(riffle::Tone {
+            wave:     riffle::Wave.Square, frequency: notes[i], duration: 0.07, duty: 0.25,
+            envelope: riffle::Envelope { attack: 0.002, decay: 0.03, sustain: 0.5, release: 0.05 }, volume: 0.45, ..
+        });
+        guard note_error.ok() else { return track, note_error; }
+        let mixed = riffle::mix_into(track, note, 0.07 * i);
+        guard mixed.ok() else { return track, mixed; }
+    }
+    return track, riffle::Error {};
+}</code></pre></div>
+  <p><strong>Chime</strong> — two voices layered, from the repository’s synthesis example.</p>
+  <p><audio controls preload="none" src="../assets/chime.wav" aria-label="Play the chime sound"></audio></p>
+  <h3 id="render-cookbook">Render the cookbook</h3>
+  <p>Download <a href="../assets/sfx.goose" download>sfx.goose</a> and run it with an existing directory. It writes <code>coin.wav</code>, <code>jump.wav</code>, <code>laser.wav</code>, <code>explosion.wav</code>, <code>hit.wav</code>, <code>blip.wav</code>, <code>alarm.wav</code>, <code>growl.wav</code> and <code>powerup.wav</code>. Rendering twice gives byte-identical files.</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>mkdir out &amp;&amp; goose run sfx.goose -- out</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>out/coin.wav 13230 frames at 44100 Hz
+out/jump.wav 9261 frames at 44100 Hz
+...</pre></figure>
+  <p>To play an effect in your program instead, replace <code>save_wav</code> with <code>riffle::sound_from_clip(clip)</code> and <code>audio::play</code>, as in the <a href="#game-loop">game loop</a>.</p>
 </section>
+
 <section>
-  <h2 id="handling">Limits and errors</h2>
+  <h2 id="handling">Limits, input and errors</h2>
   <h3 id="frame-limits">Frame limits</h3>
-  <p>Whole-clip operations accept optional <code>riffle::Limits { max_frames: ... }</code> and default to 2,000,000 frames. Path loaders read the entire file before applying the frame limit. For a byte limit, read the file into a bounded buffer in your application and pass it to <code>open_audio</code>, <code>decode_audio</code>, or <code>decode_sound</code>.</p>
+  <p>Whole-clip operations accept an optional <code>riffle::Limits { max_frames: ... }</code> and default to 2,000,000 frames (about 45 seconds at 44.1 kHz). Decoders check the declared length against the limit before allocating when the format states it, and check as they go when it does not. Synthesis, <code>silence</code> and <code>mix_into</code> enforce the same limit on the clip they would create. A negative limit returns <code>InvalidLimit</code>; exceeding it returns <code>TooLarge</code>.</p>
+  <h3 id="untrusted">Untrusted input</h3>
+  <p>Riffle treats every byte as hostile. Decoders validate sizes and offsets and return an error rather than reading out of bounds. Two caps are yours to set. <code>Limits.max_frames</code> bounds the decoded size. A cap on the encoded size is up to you, because <code>load_audio</code> and <code>load_sound</code> read the entire file before applying the frame limit: read bounded input yourself and pass it to <code>open_audio</code>, <code>decode_audio</code> or <code>decode_sound</code>. Download <a href="../assets/untrusted.goose" download>untrusted.goose</a>.</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>untrusted.goose</strong><button type="button" class="copy" data-copy aria-label="Copy untrusted.goose" hidden></button></div><pre tabindex="0"><code>import riffle from &quot;nicodes/riffle@v0.3.0&quot;;
+import os;
+
+const MAX_BYTES:  i64 = 8 * 1024 * 1024;  // your own cap on encoded input
+const MAX_FRAMES: i64 = 10 * 48000;       // at most ten seconds at 48 kHz
+
+// Decode bytes from an untrusted source and say what went wrong in terms a caller can act on.
+fn decode_untrusted(bytes: const u8[:]) -&gt; riffle::Clip, riffle::Error {
+    if bytes.len &gt; MAX_BYTES { return riffle::Clip {}, riffle::Error { kind: riffle::ErrorKind.TooLarge, .. }; }
+    return riffle::decode_audio(bytes, riffle::Limits { max_frames: MAX_FRAMES });
+}
+
+fn describe(err: riffle::Error) -&gt; u8[&gt;..] {
+    return match err.kind {
+        TooLarge =&gt; str(&quot;too long: limit is &quot;, MAX_FRAMES, &quot; frames&quot;),
+        UnknownFormat =&gt; str(&quot;not an audio file we know&quot;),
+        UnsupportedCodec =&gt; str(&quot;valid audio, but a codec Riffle does not decode: &quot;, err.detail[..]),
+        Truncated =&gt; str(&quot;file ends early, at byte &quot;, err.byte_offset),
+        _ =&gt; str(err),
+    };
+}
+
+fn run() -&gt; i32 {
+    let arguments = args();
+    guard arguments.len == 2 else { write_stderr(&quot;usage: goose run untrusted.goose -- file\n&quot;); return 2; }
+    var bytes: u8[&gt;..] = [];
+    guard read_file(arguments[1], bytes) else { write_stderr(&quot;could not read the file\n&quot;); return 1; }
+    let clip, err = decode_untrusted(bytes);
+    guard err.ok() else { write_stderr(str(arguments[1], &quot;: &quot;, describe(err), &quot;\n&quot;)); return 1; }
+    print(arguments[1], &quot;: &quot;, clip.frames(), &quot; frames&quot;);
+    return 0;
+}
+
+fn main() { exit(run()); }</code></pre></div>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run untrusted.goose -- upload.bin</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>upload.bin: not an audio file we know</pre></figure>
+  <p>A truncated WAV reports <code>file ends early, at byte 30</code> and a clip over the frame cap reports <code>too long: limit is 1000 frames</code>, as in the program above.</p>
   <h3 id="errors">Check results</h3>
-  <p>Check <code>err.ok()</code> before using the returned value. <code>err.kind</code> is a <code>riffle::ErrorKind</code> you can branch on. <code>err.byte_offset</code> gives the input byte position when available and <code>-1</code> otherwise. <code>str(err)</code> formats the error, offset, and any additional detail.</p>
+  <p>Check <code>err.ok()</code> before using the returned value. <code>err.kind</code> is a <code>riffle::ErrorKind</code> to branch on. <code>err.byte_offset</code> is the input position when known and <code>-1</code> otherwise. <code>err.detail</code> is up to 128 bytes of extra text. <code>str(err)</code> formats all three, for example <code>unrecognized audio format at byte 0</code>.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th><code>ErrorKind</code></th><th>Typical cause</th></tr></thead>
+    <tbody>
+      <tr><td><code>FileRead</code>, <code>FileWrite</code></td><td>A path loader could not read the file, or an atomic save could not write it. The message text says “WAV file” regardless of the format.</td></tr>
+      <tr><td><code>UnknownFormat</code></td><td>The bytes match no supported signature, or an Ogg stream is neither Vorbis nor Opus.</td></tr>
+      <tr><td><code>Truncated</code></td><td>The input ends before its declared structure does. <code>byte_offset</code> is where.</td></tr>
+      <tr><td><code>InvalidWav</code>, <code>InvalidFlac</code>, <code>InvalidMp3</code>, <code>InvalidOgg</code>, <code>InvalidVorbis</code>, <code>InvalidOpus</code>, <code>InvalidM4a</code></td><td>The file is damaged or violates its format. The offset points at the problem when known.</td></tr>
+      <tr><td><code>UnsupportedFormat</code></td><td>A WAV variant Riffle does not read: <code>RIFX</code>, <code>RF64</code>, non-PCM encodings, more than two channels, or depths other than 16 and 24 bits.</td></tr>
+      <tr><td><code>UnsupportedCodec</code></td><td>A valid file whose codec mode is not decoded (Opus SILK, hybrid or unusual channel mapping), or an export target other than WAV and FLAC.</td></tr>
+      <tr><td><code>InvalidLimit</code>, <code>TooLarge</code></td><td>A negative frame limit, or input or output beyond the limit or beyond what the format can represent.</td></tr>
+      <tr><td><code>InvalidBuffer</code></td><td>A frame-read buffer whose length is not a multiple of the channel count.</td></tr>
+      <tr><td><code>InvalidClip</code></td><td>Export or mixing of a clip with a bad rate, channel count, ragged frames, non-finite samples or samples outside −1 to 1.</td></tr>
+      <tr><td><code>InvalidTone</code></td><td>A synthesis field out of range. <code>err.detail</code> names it.</td></tr>
+      <tr><td><code>Playback</code></td><td>The mixer rejected a sound: closed mixer, empty clip, unsupported rate or channel count, or table full. <code>err.detail</code> carries the mixer’s message.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2 id="api">API reference</h2>
+  <h3 id="api-overview">Overview</h3>
+  <p>This reference is generated from the Goose sources at <a href="https://github.com/nicodes/riffle/tree/v0.3.0">v0.3.0</a>: every public item of <code>riffle</code>, <code>riffle.playback</code> and <code>riffle.synth</code>, with its signature exactly as written and a link to its definition. Items whose names start with <code>detail_</code> are private. Methods such as <code>reader.read_frames(out)</code> are ordinary functions whose first argument is the receiver. Optional trailing parameters have the defaults shown in the signature.</p>
+  <p>Import <code>riffle</code> from your entry file. <code>riffle.playback</code> and <code>riffle.synth</code> are separate imports; they add functions to the same <code>riffle::</code> namespace.</p>
+  <dl class="api-map"><div><dt><a href="#api-detect">Formats and generic audio calls</a></dt><dd><a href="#api-audioformat"><code>AudioFormat</code></a>, <a href="#api-audioinfo"><code>AudioInfo</code></a>, <a href="#api-audioreader"><code>AudioReader</code></a>, <a href="#api-open_audio"><code>open_audio</code></a>, <a href="#api-audioreader-info"><code>reader.info</code></a>, <a href="#api-inspect_audio"><code>inspect_audio</code></a>, <a href="#api-audioreader-read_frames"><code>reader.read_frames</code></a>, <a href="#api-decode_audio"><code>decode_audio</code></a>, <a href="#api-load_audio"><code>load_audio</code></a>, <a href="#api-encode_audio"><code>encode_audio</code></a>, <a href="#api-save_audio"><code>save_audio</code></a>, <a href="#api-encode_flac"><code>encode_flac</code></a></dd></div><div><dt><a href="#api-clips">Clips, limits and WAV</a></dt><dd><a href="#api-clip"><code>Clip</code></a>, <a href="#api-limits"><code>Limits</code></a>, <a href="#api-clip-frames"><code>clip.frames</code></a>, <a href="#api-decode_wav"><code>decode_wav</code></a>, <a href="#api-load_wav"><code>load_wav</code></a>, <a href="#api-encode_wav"><code>encode_wav</code></a>, <a href="#api-save_wav"><code>save_wav</code></a>, <a href="#api-wavencoding"><code>WavEncoding</code></a>, <a href="#api-wavinfo"><code>WavInfo</code></a>, <a href="#api-wavreader"><code>WavReader</code></a>, <a href="#api-open_wav"><code>open_wav</code></a>, <a href="#api-wavreader-info"><code>reader.info</code></a>, <a href="#api-wavreader-read_frames"><code>reader.read_frames</code></a></dd></div><div><dt><a href="#api-errors">Errors</a></dt><dd><a href="#api-errorkind"><code>ErrorKind</code></a>, <a href="#api-error"><code>Error</code></a>, <a href="#api-error-ok"><code>err.ok</code></a>, <a href="#api-error-format"><code>err.format</code></a></dd></div><div><dt><a href="#api-playback">riffle.playback</a></dt><dd><a href="#api-sound_from_clip"><code>sound_from_clip</code></a>, <a href="#api-decode_sound"><code>decode_sound</code></a>, <a href="#api-load_sound"><code>load_sound</code></a></dd></div><div><dt><a href="#api-synth">riffle.synth</a></dt><dd><a href="#api-wave"><code>Wave</code></a>, <a href="#api-envelope"><code>Envelope</code></a>, <a href="#api-tone"><code>Tone</code></a>, <a href="#api-synth_tone"><code>synth_tone</code></a>, <a href="#api-silence"><code>silence</code></a>, <a href="#api-mix_into"><code>mix_into</code></a>, <a href="#api-scale"><code>scale</code></a></dd></div></dl>
+<h3 id="api-detect">Formats and generic audio calls</h3>
+<p>Format detection, inspection, streaming readers and whole-clip decode and export for every supported format.</p>
+<div class="api-entry" id="api-audioformat"><div class="api-head"><span class="api-kind">enum</span> <a href="#api-audioformat">AudioFormat</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/format.goose#L3">src/format.goose:3</a></div><pre tabindex="0"><code>enum AudioFormat { Unknown, Wav, Flac, Mp3, Vorbis, Aac, Opus }</code></pre><p>The detected container and codec. <code>Unknown</code> is the default of an empty <code>AudioInfo</code>; <code>Aac</code> is AAC-LC in an M4A file, and <code>Vorbis</code> and <code>Opus</code> are Ogg streams.</p></div>
+<div class="api-entry" id="api-audioinfo"><div class="api-head"><span class="api-kind">struct</span> <a href="#api-audioinfo">AudioInfo</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/format.goose#L5">src/format.goose:5</a></div><pre tabindex="0"><code>struct AudioInfo {
+    format:          AudioFormat = AudioFormat.Unknown,
+    sample_rate:     i32         = 0,
+    channels:        i32         = 0,
+    bits_per_sample: i32         = 0,
+    frame_count:     i64         = -1,
+}</code></pre><p>What a file declares. <code>sample_rate</code> is in Hz. <code>bits_per_sample</code> is the source bit depth and is 0 for lossy codecs (MP3, Vorbis, Opus, M4A). <code>frame_count</code> is -1 when the length is not known when the file is opened, as with Ogg Vorbis and Ogg Opus. Ogg Opus always reports 48,000 Hz.</p></div>
+<div class="api-entry" id="api-audioreader"><div class="api-head"><span class="api-kind">struct</span> <a href="#api-audioreader">AudioReader</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/audio_file.goose#L14">src/audio_file.goose:14</a></div><pre tabindex="0"><code>struct AudioReader {
+    // private fields
+}</code></pre><p>An incremental decoder over caller-owned bytes. Create it with <code>open_audio</code>. It borrows the byte slice, so keep the bytes alive and unchanged while you read. Its fields are private.</p></div>
+<div class="api-entry" id="api-open_audio"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-open_audio">open_audio</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/audio_file.goose#L27">src/audio_file.goose:27</a></div><pre tabindex="0"><code>fn open_audio(bytes: const u8[:]) -&gt; AudioReader, Error</code></pre><p>Detect the format from the bytes and open a streaming decoder. Detection looks at the signature (<code>RIFF</code>, <code>fLaC</code>, <code>OggS</code>, an MP4 box, then an optional ID3v2 tag followed by an MP3 frame header). Returns <code>Truncated</code> for fewer than four bytes, <code>UnknownFormat</code> for an unrecognized signature and the format-specific error kind for a damaged header.</p></div>
+<div class="api-entry" id="api-audioreader-info"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-audioreader-info">reader.info</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/audio_file.goose#L89">src/audio_file.goose:89</a></div><pre tabindex="0"><code>fn info(reader: const AudioReader&amp;) -&gt; AudioInfo</code></pre><p>The reader's <code>AudioInfo</code>. Available as soon as the reader opens.</p></div>
+<div class="api-entry" id="api-inspect_audio"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-inspect_audio">inspect_audio</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/audio_file.goose#L91">src/audio_file.goose:91</a></div><pre tabindex="0"><code>fn inspect_audio(bytes: const u8[:]) -&gt; AudioInfo, Error</code></pre><p>Open the bytes just far enough to read their <code>AudioInfo</code>. The cheapest way to ask what a file is.</p></div>
+<div class="api-entry" id="api-audioreader-read_frames"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-audioreader-read_frames">reader.read_frames</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/audio_file.goose#L96">src/audio_file.goose:96</a></div><pre tabindex="0"><code>fn read_frames(reader: AudioReader&amp;, out: f32[:]) -&gt; i64, Error</code></pre><p>Fill <code>out</code> with normalized interleaved <code>f32</code> samples and return the number of frames written (not samples). Pass a nonempty buffer whose length is a multiple of the channel count, otherwise the call returns <code>InvalidBuffer</code>. A successful read of 0 frames into a nonempty buffer is the end of the stream. The unused tail of the buffer is left unchanged. After a decoding error the reader keeps returning that error. An error can accompany frames written before the damaged part.</p></div>
+<div class="api-entry" id="api-decode_audio"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-decode_audio">decode_audio</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/audio_file.goose#L111">src/audio_file.goose:111</a></div><pre tabindex="0"><code>fn decode_audio(bytes: const u8[:], limits: Limits = Limits {}) -&gt; Clip, Error</code></pre><p>Decode all of the bytes of any supported format into a <code>Clip</code>. The declared length is checked against <code>limits.max_frames</code> up front when it is known, and the running total is checked while decoding when it is not.</p></div>
+<div class="api-entry" id="api-load_audio"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-load_audio">load_audio</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/audio_file.goose#L134">src/audio_file.goose:134</a></div><pre tabindex="0"><code>fn load_audio(path: const u8[:], limits: Limits = Limits {}) -&gt; Clip, Error</code></pre><p>Read a file with <code>read_file</code> and decode it. Reads the whole file before applying the frame limit. Returns <code>FileRead</code> when the file cannot be read.</p></div>
+<div class="api-entry" id="api-encode_audio"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-encode_audio">encode_audio</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/audio_file.goose#L141">src/audio_file.goose:141</a></div><pre tabindex="0"><code>fn encode_audio(clip: const Clip&amp;, format: AudioFormat, limits: Limits = Limits {}) -&gt; u8[&gt;..], Error</code></pre><p>Encode a clip as <code>AudioFormat.Wav</code> (PCM16) or <code>AudioFormat.Flac</code> (24-bit, lossless). Any other format returns <code>UnsupportedCodec</code>. Samples must be finite and within [-1, 1] (<code>InvalidClip</code> otherwise).</p></div>
+<div class="api-entry" id="api-save_audio"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-save_audio">save_audio</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/audio_file.goose#L155">src/audio_file.goose:155</a></div><pre tabindex="0"><code>fn save_audio(path: const u8[:], clip: const Clip&amp;, format: AudioFormat, limits: Limits = Limits {}) -&gt; Error</code></pre><p>Encode a clip and write the file atomically (<code>FileWrite</code> on failure).</p></div>
+<div class="api-entry" id="api-encode_flac"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-encode_flac">encode_flac</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/flac_write.goose#L59">src/flac_write.goose:59</a></div><pre tabindex="0"><code>fn encode_flac(clip: const Clip&amp;, limits: Limits = Limits {}) -&gt; u8[&gt;..], Error</code></pre><p>The FLAC encoder behind <code>encode_audio</code>. Requires a nonempty clip of 1 to 8 channels at 1 to 1,048,575 Hz. Output is 24-bit PCM with fixed-predictor and Rice coding in 4,096-frame blocks.</p></div>
+<h3 id="api-clips">Clips, limits and WAV</h3>
+<p>The owned Clip, the frame limits, and the WAV-specific readers and writers for code that only handles WAV.</p>
+<div class="api-entry" id="api-clip"><div class="api-head"><span class="api-kind">struct</span> <a href="#api-clip">Clip</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/clip.goose#L9">src/clip.goose:9</a></div><pre tabindex="0"><code>struct Clip {
+    sample_rate: i32      = 0,
+    channels:    i32      = 0,
+    samples:     f32[&gt;..] = [],
+}</code></pre><p>An owned decoded clip: interleaved <code>f32</code> samples in [-1, 1] with their <code>sample_rate</code> and <code>channels</code>. One stereo frame is two entries, left then right.</p></div>
+<div class="api-entry" id="api-limits"><div class="api-head"><span class="api-kind">struct</span> <a href="#api-limits">Limits</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/clip.goose#L15">src/clip.goose:15</a></div><pre tabindex="0"><code>struct Limits { max_frames: i64 = 2000000 }</code></pre><p>Caps for whole-clip operations. <code>max_frames</code> defaults to 2,000,000 and must not be negative (<code>InvalidLimit</code>). Exceeding it returns <code>TooLarge</code>.</p></div>
+<div class="api-entry" id="api-clip-frames"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-clip-frames">clip.frames</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/clip.goose#L19">src/clip.goose:19</a></div><pre tabindex="0"><code>fn frames(clip: const Clip&amp;) -&gt; i64</code></pre><p>The number of frames: <code>samples.len / channels</code>, or 0 for an empty or malformed clip.</p></div>
+<div class="api-entry" id="api-decode_wav"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-decode_wav">decode_wav</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/clip.goose#L24">src/clip.goose:24</a></div><pre tabindex="0"><code>fn decode_wav(bytes: const u8[:], limits: Limits = Limits {}) -&gt; Clip, Error</code></pre><p>Decode a WAV into a <code>Clip</code>. Like <code>decode_audio</code> but accepts only WAV.</p></div>
+<div class="api-entry" id="api-load_wav"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-load_wav">load_wav</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/clip.goose#L43">src/clip.goose:43</a></div><pre tabindex="0"><code>fn load_wav(path: const u8[:], limits: Limits = Limits {}) -&gt; Clip, Error</code></pre><p>Read and decode a WAV file.</p></div>
+<div class="api-entry" id="api-encode_wav"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-encode_wav">encode_wav</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/clip.goose#L57">src/clip.goose:57</a></div><pre tabindex="0"><code>fn encode_wav(clip: const Clip&amp;, limits: Limits = Limits {}) -&gt; u8[&gt;..], Error</code></pre><p>Encode a mono or stereo clip as PCM16 WAV. Samples are rounded to 16 bits and clamped; they must be finite and within [-1, 1]. More than two channels returns <code>InvalidClip</code>.</p></div>
+<div class="api-entry" id="api-save_wav"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-save_wav">save_wav</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/clip.goose#L94">src/clip.goose:94</a></div><pre tabindex="0"><code>fn save_wav(path: const u8[:], clip: const Clip&amp;, limits: Limits = Limits {}) -&gt; Error</code></pre><p>Encode a clip as PCM16 WAV and write the file atomically.</p></div>
+<div class="api-entry" id="api-wavencoding"><div class="api-head"><span class="api-kind">enum</span> <a href="#api-wavencoding">WavEncoding</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/wav.goose#L7">src/wav.goose:7</a></div><pre tabindex="0"><code>enum WavEncoding { Pcm16, Pcm24 }</code></pre><p>The sample encoding of a WAV file. Riffle reads 16-bit and 24-bit integer PCM.</p></div>
+<div class="api-entry" id="api-wavinfo"><div class="api-head"><span class="api-kind">struct</span> <a href="#api-wavinfo">WavInfo</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/wav.goose#L9">src/wav.goose:9</a></div><pre tabindex="0"><code>struct WavInfo {
+    sample_rate: i32         = 0,
+    channels:    i32         = 0,
+    encoding:    WavEncoding = WavEncoding.Pcm16,
+    frame_count: i64         = 0,
+}</code></pre><p>What a WAV declares: rate in Hz, channels (1 or 2), encoding and frame count.</p></div>
+<div class="api-entry" id="api-wavreader"><div class="api-head"><span class="api-kind">struct</span> <a href="#api-wavreader">WavReader</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/wav.goose#L16">src/wav.goose:16</a></div><pre tabindex="0"><code>struct WavReader {
+    // private fields
+}</code></pre><p>A streaming WAV decoder over caller-owned bytes. Create it with <code>open_wav</code>. Keep the bytes alive while reading.</p></div>
+<div class="api-entry" id="api-open_wav"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-open_wav">open_wav</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/wav.goose#L80">src/wav.goose:80</a></div><pre tabindex="0"><code>fn open_wav(bytes: const u8[:]) -&gt; WavReader, Error</code></pre><p>Parse the RIFF structure and open a reader. Rejects <code>RIFX</code> and <code>RF64</code> with <code>UnsupportedFormat</code>, as it does non-PCM tags, more than two channels and bit depths other than 16 and 24. Unknown chunks are skipped.</p></div>
+<div class="api-entry" id="api-wavreader-info"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-wavreader-info">reader.info</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/wav.goose#L129">src/wav.goose:129</a></div><pre tabindex="0"><code>fn info(reader: const WavReader&amp;) -&gt; WavInfo</code></pre><p>The reader's <code>WavInfo</code>.</p></div>
+<div class="api-entry" id="api-wavreader-read_frames"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-wavreader-read_frames">reader.read_frames</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/wav.goose#L140">src/wav.goose:140</a></div><pre tabindex="0"><code>fn read_frames(reader: WavReader&amp;, out: f32[:]) -&gt; i64, Error</code></pre><p>Like <code>AudioReader.read_frames</code>, for WAV. 16-bit samples map to value / 32768 and 24-bit samples are exact in <code>f32</code>.</p></div>
+<h3 id="api-errors">Errors</h3>
+<p>Every fallible call returns an Error value.</p>
+<div class="api-entry" id="api-errorkind"><div class="api-head"><span class="api-kind">enum</span> <a href="#api-errorkind">ErrorKind</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/errors.goose#L5">src/errors.goose:5</a></div><pre tabindex="0"><code>enum ErrorKind {
+    Ok,
+    FileRead,
+    FileWrite,
+    InvalidWav,
+    UnsupportedFormat,
+    Truncated,
+    InvalidLimit,
+    TooLarge,
+    InvalidBuffer,
+    InvalidClip,
+    Playback,
+    UnknownFormat,
+    InvalidFlac,
+    InvalidMp3,
+    InvalidOgg,
+    InvalidVorbis,
+    InvalidM4a,
+    InvalidOpus,
+    UnsupportedCodec,
+    InvalidTone,
+}</code></pre><p>What went wrong. Branch on this. <code>Ok</code> is the zero value.</p></div>
+<div class="api-entry" id="api-error"><div class="api-head"><span class="api-kind">struct</span> <a href="#api-error">Error</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/errors.goose#L28">src/errors.goose:28</a></div><pre tabindex="0"><code>struct Error {
+    kind:        ErrorKind = ErrorKind.Ok,
+    byte_offset: i64       = -1,
+    detail:      u8[..128] = [],
+}</code></pre><p>A result status. <code>byte_offset</code> is the input position of the problem or -1 when none applies. <code>detail</code> is up to 128 bytes of extra text. Check <code>err.ok()</code> before using a returned value.</p></div>
+<div class="api-entry" id="api-error-ok"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-error-ok">err.ok</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/errors.goose#L34">src/errors.goose:34</a></div><pre tabindex="0"><code>fn ok(error: Error) -&gt; bool</code></pre><p>True when <code>kind == ErrorKind.Ok</code>.</p></div>
+<div class="api-entry" id="api-error-format"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-error-format">err.format</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/src/errors.goose#L36">src/errors.goose:36</a></div><pre tabindex="0"><code>fn format(out: u8[&gt;..]&amp;, error: Error)</code></pre><p>Formats the error for <code>str(err)</code> and <code>print</code>: a message for the kind, then <code> at byte N</code> and <code> (detail)</code> when present.</p></div>
+<h3 id="api-playback">riffle.playback</h3>
+<p>Turn decoded audio into sounds in Goose&#x27;s bundled mixer. Add import riffle.playback; and import audio;.</p>
+<div class="api-entry" id="api-sound_from_clip"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-sound_from_clip">sound_from_clip</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/playback.goose#L25">playback.goose:25</a></div><pre tabindex="0"><code>fn sound_from_clip(clip: const Clip&amp;) -&gt; audio::Sound, Error</code></pre><p>Create a playable <code>audio::Sound</code> from a clip you built or processed. The mixer must be open (device or offline), the clip nonempty, mono or stereo, at 8,000 to 192,000 Hz. Returns <code>ErrorKind.Playback</code> with the mixer's message otherwise. The mixer copies the samples, so the clip can change or go away afterwards.</p></div>
+<div class="api-entry" id="api-decode_sound"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-decode_sound">decode_sound</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/playback.goose#L29">playback.goose:29</a></div><pre tabindex="0"><code>fn decode_sound(bytes: const u8[:], limits: Limits = Limits {}) -&gt; audio::Sound, Error</code></pre><p>Decode bytes of any supported format and create a sound. Use this for embedded assets (<code>embed_file</code>) and downloaded bytes.</p></div>
+<div class="api-entry" id="api-load_sound"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-load_sound">load_sound</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/playback.goose#L34">playback.goose:34</a></div><pre tabindex="0"><code>fn load_sound(path: const u8[:], limits: Limits = Limits {}) -&gt; audio::Sound, Error</code></pre><p>Read a file, decode it and create a sound. Call it on the main thread with the mixer open. Release the sound with <code>audio::release_sound</code>.</p></div>
+<h3 id="api-synth">riffle.synth</h3>
+<p>Procedural sound effects. Needs no audio device, so asset tools can use it too.</p>
+<div class="api-entry" id="api-wave"><div class="api-head"><span class="api-kind">enum</span> <a href="#api-wave">Wave</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/synth.goose#L11">synth.goose:11</a></div><pre tabindex="0"><code>enum Wave { Sine, Square, Saw, Triangle, Noise }</code></pre><p>The oscillator shape. Square and saw edges are band-limited (PolyBLEP) to limit aliasing. <code>Noise</code> is a seeded step generator.</p></div>
+<div class="api-entry" id="api-envelope"><div class="api-head"><span class="api-kind">struct</span> <a href="#api-envelope">Envelope</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/synth.goose#L14">synth.goose:14</a></div><pre tabindex="0"><code>struct Envelope {
+    attack:  f64 = 0.005,
+    decay:   f64 = 0.05,
+    sustain: f64 = 0.7,
+    release: f64 = 0.05,
+}</code></pre><p>Linear attack, decay and release times in seconds around a sustain level from 0 to 1. Times are 0 to 600 seconds.</p></div>
+<div class="api-entry" id="api-tone"><div class="api-head"><span class="api-kind">struct</span> <a href="#api-tone">Tone</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/synth.goose#L31">synth.goose:31</a></div><pre tabindex="0"><code>struct Tone {
+    wave:           Wave     = Wave.Square,
+    frequency:      f64      = 440.0,
+    end_frequency:  f64      = 0.0,
+    jump_semitones: f64      = 0.0,
+    jump_time:      f64      = 0.0,
+    vibrato_rate:   f64      = 0.0,
+    vibrato_depth:  f64      = 0.0,
+    duration:       f64      = 0.2,
+    duty:           f64      = 0.5,
+    duty_end:       f64      = 0.0,
+    lowpass:        f64      = 0.0,
+    lowpass_end:    f64      = 0.0,
+    highpass:       f64      = 0.0,
+    envelope:       Envelope = Envelope {},
+    volume:         f64      = 0.5,
+    sample_rate:    i32      = 44100,
+    seed:           u64      = 1,
+}</code></pre><p>One note. It is held for <code>duration</code> seconds and then rings out for <code>envelope.release</code> more, so the clip is <code>duration + release</code> long. See the <a href="#tones">field table</a> for ranges.</p></div>
+<div class="api-entry" id="api-synth_tone"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-synth_tone">synth_tone</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/synth.goose#L120">synth.goose:120</a></div><pre tabindex="0"><code>fn synth_tone(tone: Tone, limits: Limits = Limits {}) -&gt; Clip, Error</code></pre><p>Render a tone into a mono <code>Clip</code> at <code>tone.sample_rate</code>. Deterministic: the same <code>Tone</code> always gives the same samples. A field outside its range returns <code>ErrorKind.InvalidTone</code> with a detail naming it. Longer than <code>limits.max_frames</code> returns <code>TooLarge</code>.</p></div>
+<div class="api-entry" id="api-silence"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-silence">silence</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/synth.goose#L190">synth.goose:190</a></div><pre tabindex="0"><code>fn silence(seconds: f64, sample_rate: i32 = 44100, limits: Limits = Limits {}) -&gt; Clip, Error</code></pre><p>A mono clip of silence of the given length, to mix tones into. The length is 0 to 600 seconds and the rate 8,000 to 192,000 Hz (<code>InvalidTone</code> otherwise).</p></div>
+<div class="api-entry" id="api-mix_into"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-mix_into">mix_into</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/synth.goose#L205">synth.goose:205</a></div><pre tabindex="0"><code>fn mix_into(target: Clip&amp;, source: const Clip&amp;, offset: f64 = 0.0, gain: f64 = 1.0, limits: Limits = Limits {}) -&gt; Error</code></pre><p>Add <code>source</code> times <code>gain</code> into <code>target</code>, starting <code>offset</code> seconds in. Grows the target when the source runs past its end. Both clips must be mono at one sample rate. Offset is 0 to 600 and gain -16 to 16 (<code>InvalidClip</code> otherwise). The sum is clamped to [-1, 1].</p></div>
+<div class="api-entry" id="api-scale"><div class="api-head"><span class="api-kind">fn</span> <a href="#api-scale">scale</a><a class="api-source" href="https://github.com/nicodes/riffle/blob/v0.3.0/synth.goose#L222">synth.goose:222</a></div><pre tabindex="0"><code>fn scale(clip: Clip&amp;, gain: f64)</code></pre><p>Multiply every sample by <code>gain</code> in place, clamping to [-1, 1].</p></div>
+</section>
+
+<section>
+  <h2 id="contribute">Contribute</h2>
+  <h3 id="commands">Commands</h3>
+  <p>Use <a href="https://github.com/jdx/mise">Mise</a> 2026.11.7 or later. It installs the pinned Goose compiler and Python. Tasks run offline except <code>setup</code>.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>mise run help</code></td><td>List the implemented tasks.</td></tr>
+      <tr><td><code>mise run setup</code></td><td>Install the pinned Goose and Python (<code>mise install --locked</code>).</td></tr>
+      <tr><td><code>mise run build</code></td><td>Build native <code>riffle-inspect</code>, <code>riffle-play</code> and <code>riffle-synth</code> into <code>.artifacts/build</code> and verify them: the inspector round-trips a fixture, the player runs on the dummy driver, and the synthesizer renders a deterministic chime.</td></tr>
+      <tr><td><code>mise run test</code></td><td>Run <code>test:lint</code>, <code>test:unit</code>, <code>test:security</code> and <code>test:integration</code>.</td></tr>
+      <tr><td><code>mise run test:lint</code></td><td><code>goose format --check .</code> and <code>goose check --offline</code> on <code>riffle.goose</code>, <code>playback.goose</code> and <code>synth.goose</code>.</td></tr>
+      <tr><td><code>mise run test:unit</code></td><td>Codec, format, offline-mixer and synthesis tests under <code>tests/</code>.</td></tr>
+      <tr><td><code>mise run test:security</code></td><td>Malformed input, unsupported formats and limit boundaries.</td></tr>
+      <tr><td><code>mise run test:integration</code></td><td>Path operations, exported files and offline use from a separate package consumer.</td></tr>
+    </tbody>
+  </table></div>
+  <p>For a quick loop without Mise, run a single test file with the pinned Goose:</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run --offline --debug tests/codec.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>WAV codec checks passed</pre></figure>
+  <p>Format code with <code>goose format .</code>; CI rejects unformatted files. The test files are <code>tests/codec.goose</code>, <code>formats.goose</code>, <code>playback.goose</code>, <code>synth.goose</code> and <code>security.goose</code>, with fixtures in <code>tests/fixtures</code>. CI runs setup, build and test on Ubuntu, macOS (Arm and Intel) and Windows. Third-party notices are in <code>THIRD_PARTY_NOTICES.txt</code>.</p>
+  <h3 id="troubleshooting">Troubleshooting</h3>
+  <dl>
+    <dt>The first run needs the network</dt>
+    <dd>Goose fetches <code>nicodes/riffle@v0.3.0</code> into <code>GOOSE_HOME</code> on first use. Run <code>goose fetch file.goose</code> to fetch ahead of time, then use <code>--offline</code>. Set <code>GOOSE_HOME</code> to keep a project’s packages in a directory of your choice.</dd>
+    <dt><code>audio::open()</code> returns <code>false</code>, for example “Failed loading libjack.so.0”</dt>
+    <dd>SDL found no usable output backend on this machine. The mixer reports the reason through <code>audio::error()</code>; keep running without sound as in the <a href="#game-loop">game loop</a>. Use <code>audio::open_offline()</code> for rendering and tests, or <code>SDL_AUDIO_DRIVER=dummy</code> to run a real-mixer program silently.</dd>
+    <dt>No sound after the last voice finishes</dt>
+    <dd>Wait briefly (about 100 ms) after <code>audio::playing</code> turns false before <code>audio::close()</code>, so the device drains.</dd>
+    <dt>Building Goose from source on Linux</dt>
+    <dd>Goose’s bundled <code>audio</code> package builds only a silent backend unless the X11 or Wayland development headers and the ALSA, PulseAudio or PipeWire headers are installed when Goose is configured. Released Goose binaries already include real output. Riffle itself has no native build step.</dd>
+    <dt><code>InvalidBuffer</code> from <code>read_frames</code></dt>
+    <dd>The buffer length must be a multiple of the channel count. Resize it from <code>info.channels</code>, as in the <a href="#reader">read example</a>.</dd>
+    <dt>A path loader reports “could not read WAV file” for another format</dt>
+    <dd>That is the <code>FileRead</code> message for every format. The file could not be read at all; check the path and permissions.</dd>
+    <dt><code>goose format --check</code> fails in CI</dt>
+    <dd>Run <code>goose format .</code> and commit the result.</dd>
+  </dl>
 </section>
 
   </article>
