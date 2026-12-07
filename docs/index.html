@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Read common audio formats in Goose, export WAV and FLAC, synthesize sounds and load them into the bundled Goose mixer.">
+  <meta name="description" content="Inspect and decode WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A in Goose, export WAV and FLAC, play sounds through the bundled mixer, render headlessly and synthesize sound effects.">
   <meta name="theme-color" content="#101419">
   <meta property="og:title" content="Riffle">
-  <meta property="og:description" content="Read common audio formats in Goose, export WAV and FLAC, synthesize sounds and load them into the bundled Goose mixer.">
+  <meta property="og:description" content="Inspect and decode WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A in Goose, export WAV and FLAC, play sounds through the bundled mixer, render headlessly and synthesize sound effects.">
 
   <title>Riffle</title>
   <link rel="canonical" href="https://nicodes.github.io/riffle/">
@@ -24,13 +24,53 @@
     </div>
   </header>
   <main id="main">
+<style>
+/* Riffle site-local styles. The shared theme files stay untouched. */
+.article table { width: 100%; border-collapse: collapse; margin: 1.1rem 0; font-size: .94rem; }
+.article th, .article td { text-align: left; vertical-align: top; padding: .6rem .75rem; border-bottom: 1px solid var(--line); }
+.article th { color: var(--text); background: var(--raised); font-weight: 650; }
+.article td { color: var(--muted); background: var(--panel); }
+.article td code, .article th code, .article li code, .article dd code, .article dt code {
+  color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em;
+}
+.article .table-scroll { overflow-x: auto; }
+.article ul, .article ol { color: var(--muted); max-width: 75ch; padding-left: 1.3rem; }
+.article li + li { margin-top: .35rem; }
+.article h3 { margin-top: 1.8rem; margin-bottom: .75rem; font-size: clamp(1.3rem, 2vw, 1.65rem); letter-spacing: -.025em; }
+.article section > h3:first-of-type { margin-top: 1.4rem; }
+.article dl { max-width: 75ch; }
+.article dt { margin-top: .85rem; color: var(--text); font-weight: 650; }
+.article dd { margin: .2rem 0 0; color: var(--muted); }
+.article .api-map { max-width: none; }
+.article .api-map dt { margin-top: 0; }
+.article .api-map dd a { color: inherit; }
+.api-entry { margin: 1rem 0; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); overflow: hidden; scroll-margin-top: 6rem; }
+.api-entry:target { border-color: var(--mint); }
+.api-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; padding: .55rem .9rem; background: var(--raised); font: 650 .95rem/1.4 var(--mono); }
+.api-head a:not(.api-source) { color: var(--text); text-decoration: none; }
+.api-kind { color: var(--lavender); font-weight: 500; }
+.api-source { margin-left: auto; font-weight: 400; font-size: .8rem; color: var(--muted); }
+.api-entry pre { overflow-x: auto; padding: .8rem .9rem; font: .88rem/1.6 var(--mono); border-bottom: 1px solid var(--line); }
+.api-entry p { padding: .75rem .9rem; max-width: none; }
+.sound-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; margin: 1.1rem 0; }
+.sound { padding: .8rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--panel); }
+.sound strong { display: block; color: var(--text); margin-bottom: .1rem; }
+.sound span { display: block; color: var(--muted); font-size: .88rem; margin-bottom: .55rem; }
+.sound audio { width: 100%; height: 2.4rem; }
+.home-body { padding-block: 1rem 4rem; }
+.home-body > section + section { margin-top: 3rem; padding-top: 2.4rem; border-top: 1px solid var(--line); }
+.home-body h2 { margin-bottom: .9rem; font-size: clamp(1.7rem, 3vw, 2.28rem); letter-spacing: -.044em; }
+.home-body p { max-width: 75ch; color: var(--muted); }
+.home-body p + p { margin-top: .85rem; }
+.home-body p code, .home-body dd code { color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em; }
+</style>
 <section class="hero wrap">
   <div class="hero-copy">
-    <h1>Audio files for <em>Goose.</em></h1>
-    <p class="lede">Read audio in six formats, export WAV or FLAC, synthesize sound effects and load them into Goose’s bundled mixer.</p>
+    <h1>Audio for <em>Goose.</em></h1>
+    <p class="lede">Inspect and decode six audio formats, export WAV and FLAC, play sounds through Goose’s bundled mixer, render them headlessly, and synthesize effects from a few lines of code.</p>
     <div class="actions">
       <a class="button primary" href="./start/">Get started</a>
-      <a class="button secondary" href="./docs/">Read the API docs</a>
+      <a class="button secondary" href="./docs/">Read the docs</a>
     </div>
   </div>
   <div>
@@ -43,6 +83,36 @@
     <a href="./assets/cue.wav" download>Download the sample WAV</a>
   </div>
 </section>
+<div class="wrap home-body">
+  <section>
+    <h2 id="capabilities">What it does</h2>
+    <dl class="api-map">
+      <div><dt>Inspect</dt><dd><code>inspect_audio</code> names the format, sample rate, channels, bit depth and length of WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A files from their bytes. <a href="./docs/#inspect">Inspect files</a></dd></div>
+      <div><dt>Read</dt><dd><code>open_audio</code> streams normalized <code>f32</code> frames into a buffer you own, so a long file never has to fit in memory twice. <a href="./docs/#reader">Read frames</a></dd></div>
+      <div><dt>Decode and export</dt><dd><code>load_audio</code> returns an owned <code>Clip</code>. <code>save_audio</code> writes PCM16 WAV or lossless 24-bit FLAC atomically. <a href="./docs/#clips">Decode</a> · <a href="./docs/#export">Export</a></dd></div>
+      <div><dt>Play</dt><dd><code>load_sound</code> and <code>decode_sound</code> turn any supported file into a sound in Goose’s bundled <code>audio</code> mixer. <a href="./docs/#playback">Playback</a></dd></div>
+      <div><dt>Render headlessly</dt><dd><code>audio::open_offline</code> runs the same mixer with no device, for exact tests and for writing mixed audio to a file. <a href="./docs/#offline">Headless rendering</a></dd></div>
+      <div><dt>Synthesize</dt><dd><code>synth_tone</code> renders sine, square, saw, triangle and noise notes with envelopes, glides, vibrato, pulse sweeps and filters. Deterministic and device-free. <a href="./docs/#synthesis">Synthesis</a></dd></div>
+      <div><dt>Stay safe</dt><dd>Frame limits, bounded decoders and byte offsets in every error make untrusted input a handled case. <a href="./docs/#handling">Limits and errors</a></dd></div>
+    </dl>
+  </section>
+  <section>
+    <h2 id="listen">Listen</h2>
+    <p>Each sound is a few lines of Goose, rendered by <a href="./docs/#cookbook">the cookbook program</a> and saved as an ordinary WAV. The files here were made by exactly that code.</p>
+<div class="sound-grid"><div class="sound"><strong>Coin</strong><span>Square blip that steps up a fifth.</span><audio controls preload="none" src="./assets/coin.wav" aria-label="Play the coin sound"></audio></div><div class="sound"><strong>Jump</strong><span>Square glide from 220 to 660 Hz.</span><audio controls preload="none" src="./assets/jump.wav" aria-label="Play the jump sound"></audio></div><div class="sound"><strong>Laser</strong><span>Saw sweeping down while a low-pass closes.</span><audio controls preload="none" src="./assets/laser.wav" aria-label="Play the laser sound"></audio></div><div class="sound"><strong>Explosion</strong><span>Low-passed noise that decays.</span><audio controls preload="none" src="./assets/explosion.wav" aria-label="Play the explosion sound"></audio></div><div class="sound"><strong>Hit</strong><span>A short high-passed noise tick.</span><audio controls preload="none" src="./assets/hit.wav" aria-label="Play the hit sound"></audio></div><div class="sound"><strong>Menu blip</strong><span>Soft triangle at 880 Hz.</span><audio controls preload="none" src="./assets/blip.wav" aria-label="Play the menu blip sound"></audio></div><div class="sound"><strong>Alarm</strong><span>Sine with vibrato.</span><audio controls preload="none" src="./assets/alarm.wav" aria-label="Play the alarm sound"></audio></div><div class="sound"><strong>Growl</strong><span>Square with a sweeping pulse width.</span><audio controls preload="none" src="./assets/growl.wav" aria-label="Play the growl sound"></audio></div><div class="sound"><strong>Power-up</strong><span>Four notes mixed into one arpeggio.</span><audio controls preload="none" src="./assets/powerup.wav" aria-label="Play the power-up sound"></audio></div><div class="sound"><strong>Chime</strong><span>Two layered voices, from the synth example.</span><audio controls preload="none" src="./assets/chime.wav" aria-label="Play the chime sound"></audio></div></div>
+  </section>
+  <section>
+    <h2 id="one-note">One note</h2>
+    <p>A coin pickup is one <code>Tone</code>. Render it, then export it or play it.</p>
+<div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>coin from sfx.goose</strong><button type="button" class="copy" data-copy aria-label="Copy coin from sfx.goose" hidden></button></div><pre tabindex="0"><code>fn coin() -&gt; riffle::Clip, riffle::Error {
+    return riffle::synth_tone(riffle::Tone {
+        wave:     riffle::Wave.Square, frequency: 988.0, jump_semitones: 5.0, jump_time: 0.06, duration: 0.2, duty: 0.25,
+        envelope: riffle::Envelope { attack: 0.001, decay: 0.05, sustain: 0.5, release: 0.1 }, volume: 0.5, ..
+    });
+}</code></pre></div>
+    <div class="actions"><a class="button primary" href="./start/">Quickstart</a><a class="button secondary" href="./docs/#api">API reference</a></div>
+  </section>
+</div>
 
   </main>
 </body>
