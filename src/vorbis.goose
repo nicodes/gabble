@@ -17,6 +17,7 @@ struct DetailVorbisReader {
     decoded:       i64               = 0,
     position:      i64               = 0,
     emitted:       i64               = 0,
+    window_at:     i64               = 0,
 }
 
 fn detail_vorbis_header(packet: const u8[:], kind: u8) -> bool {
@@ -51,6 +52,18 @@ fn detail_open_vorbis(data: const u8[:], ident: const u8[:], reader: DetailVorbi
     reader.output_at = arena.len + channels * reader.setup.long_size / 2;
     let workspace = reader.output_at - reader.overlap_at;
     for _ in workspace * 2 { arena.push(0); }
+    // Window slopes for the two block sizes, one table each, so no sine is evaluated per sample. They sit in the arena
+    // as f32 bits after the overlap and output workspace.
+    reader.setup.mdct_short = arena.len;
+    detail_mdct_tables(reader.setup.short_size, arena);
+    reader.setup.mdct_long = arena.len;
+    if reader.setup.long_size != reader.setup.short_size { detail_mdct_tables(reader.setup.long_size, arena); }
+    else { reader.setup.mdct_long = reader.setup.mdct_short; }
+    reader.setup.floor_gains = arena.len;
+    for v in 1024 { arena.push(binary::bits_of_f32(pow(10.0, (v - 255) * (7.0 / 256.0)) as f32)); }
+    reader.window_at = arena.len;
+    for i in reader.setup.short_size / 2 { arena.push(binary::bits_of_f32(detail_vorbis_window(i, reader.setup.short_size / 2))); }
+    for i in reader.setup.long_size / 2 { arena.push(binary::bits_of_f32(detail_vorbis_window(i, reader.setup.long_size / 2))); }
     return Error {};
 }
 
@@ -98,8 +111,8 @@ fn detail_vorbis_spectral(bits: DetailLsbReader&, setup: const DetailVorbisSetup
     for c in channels {
         if floor_present[c] {
             let floor = map.floor[map.channel_map[c]];
-            if !detail_vorbis_render_floor(setup.floors[floor], y[c][..], spectra[c][..size / 2]) { return false; }
-            detail_inverse_mdct(spectra[c][..], size);
+            if !detail_vorbis_render_floor(setup.floors[floor], y[c][..], spectra[c][..size / 2], arena, setup.floor_gains) { return false; }
+            detail_inverse_mdct(spectra[c][..], size, arena, if size == setup.short_size { setup.mdct_short } else { setup.mdct_long });
         } else {
             for i in size { spectra[c][i] = 0.0; }
         }
@@ -125,8 +138,12 @@ fn detail_vorbis_frame(data: const u8[:], reader: DetailVorbisReader&, arena: i6
     let half = size / 2;
     let previous_short = large && detail_lsb(bits, 1) == 0;
     let following_short = large && detail_lsb(bits, 1) == 0;
-    let left_half = (if previous_short { reader.setup.short_size } else { size }) / 4;
-    let right_half = (if following_short { reader.setup.short_size } else { size }) / 4;
+    let left_block = if previous_short { reader.setup.short_size } else { size };
+    let right_block = if following_short { reader.setup.short_size } else { size };
+    let left_half = left_block / 4;
+    let right_half = right_block / 4;
+    let left_slope = arena[reader.window_at + (if left_block == reader.setup.short_size { 0 } else { reader.setup.short_size / 2 })..][..left_block / 2];
+    let right_slope = arena[reader.window_at + (if right_block == reader.setup.short_size { 0 } else { reader.setup.short_size / 2 })..][..right_block / 2];
     if bits.ended { return detail_error(ErrorKind.InvalidVorbis, reader.ogg.payload, "packet header"); }
 
     var spectra: f32[8192][8] = [[0.0; 8192]; 8];
@@ -147,7 +164,7 @@ fn detail_vorbis_frame(data: const u8[:], reader: DetailVorbisReader&, arena: i6
             let at = i + half - distance;
             let start = size / 4 - left_half;
             let current = if at < start { 0.0 } else if at < size / 4 + left_half {
-                spectra[source][at] * detail_vorbis_window(at - start, left_half * 2)
+                spectra[source][at] * binary::f32_of_bits(left_slope[at - start] as u32)
             } else { spectra[source][at] };
             let sample = previous + current;
             if !is_finite(sample) { return detail_error(ErrorKind.InvalidVorbis, reader.ogg.payload, "non-finite sample"); }
@@ -157,7 +174,7 @@ fn detail_vorbis_frame(data: const u8[:], reader: DetailVorbisReader&, arena: i6
             let at = i + half;
             let end = 3 * size / 4 + right_half;
             let sample = if at >= end { 0.0 } else if at >= 3 * size / 4 - right_half {
-                spectra[source][at] * detail_vorbis_window(end - at - 1, right_half * 2)
+                spectra[source][at] * binary::f32_of_bits(right_slope[end - at - 1] as u32)
             } else { spectra[source][at] };
             arena[overlap + i] = binary::bits_of_f32(sample);
         }

@@ -1,4 +1,5 @@
 import .vorbis_setup;
+import binary;
 import math;
 import std;
 
@@ -32,7 +33,8 @@ fn detail_vorbis_floor_packet(bits: DetailLsbReader&, floor: const DetailVorbisF
     return true, !bits.ended;
 }
 
-fn detail_vorbis_render_floor(floor: const DetailVorbisFloor&, y: i16[:], spectrum: f32[:]) -> bool {
+// `gains` is the arena offset of the 1024 floor gains 10^((v - 255) * 7 / 256), one per integer floor value.
+fn detail_vorbis_render_floor(floor: const DetailVorbisFloor&, y: i16[:], spectrum: f32[:], arena: const i64[:], gains: i64) -> bool {
     let ranges: i64[4] = [256, 128, 86, 64];
     let range = ranges[floor.multiplier - 1];
     var used: bool[250] = [false; 250];
@@ -69,13 +71,13 @@ fn detail_vorbis_render_floor(floor: const DetailVorbisFloor&, y: i16[:], spectr
         for x in x0..min(x1, spectrum.len) {
             let offset = abs(dy) * (x - x0) / (x1 - x0);
             let value = y0 + (if dy < 0 { -offset } else { offset });
-            spectrum[x] *= pow(10.0, (value - 255) * (7.0 / 256.0)) as f32;
+            spectrum[x] *= binary::f32_of_bits(arena[gains + value] as u32);
         }
         x0 = x1;
         y0 = y1;
         if x0 >= spectrum.len { break; }
     }
-    let tail = pow(10.0, (y0 - 255) * (7.0 / 256.0)) as f32;
+    let tail = binary::f32_of_bits(arena[gains + y0] as u32);
     while x0 < spectrum.len { spectrum[x0] *= tail; x0 += 1; }
     return true;
 }
@@ -86,15 +88,37 @@ fn detail_vorbis_vector(bits: DetailLsbReader&, book: DetailVorbisBook, arena: c
     if entry < 0 { return false; }
     var rank = entry;
     var last: f64 = 0.0;
-    for d in book.dimensions {
-        let offset = start + d * stride;
-        if offset >= end { break; }
-        let index = if book.lookup == 1 { rank % book.lookup_values } else { entry * book.dimensions + d };
-        rank /= book.lookup_values;
-        let value = arena[book.base + index] * book.step + book.minimum + last;
-        if book.sequence { last = value; }
-        if multiplex { spectrum[channels[offset % channels.len]][offset / channels.len] += value as f32; }
-        else { spectrum[channels[0]][offset] += value as f32; }
+    let count = if stride == 1 { min(book.dimensions, end - start) } else { min(book.dimensions, (end - start + stride - 1) / stride) };
+    if multiplex {
+        // Consecutive offsets walk the interleaved channels: split the first offset once, then count.
+        let lanes = channels.len;
+        var row = start % lanes;
+        var column = start / lanes;
+        for d in count {
+            var index = entry * book.dimensions + d;
+            if book.lookup == 1 {
+                let quotient = rank / book.lookup_values;
+                index = rank - quotient * book.lookup_values;
+                rank = quotient;
+            }
+            let value = arena[book.base + index] * book.step + book.minimum + last;
+            if book.sequence { last = value; }
+            spectrum[channels[row]][column] += value as f32;
+            row += 1;
+            if row == lanes { row = 0; column += 1; }
+        }
+    } else {
+        for d in count {
+            var index = entry * book.dimensions + d;
+            if book.lookup == 1 {
+                let quotient = rank / book.lookup_values;
+                index = rank - quotient * book.lookup_values;
+                rank = quotient;
+            }
+            let value = arena[book.base + index] * book.step + book.minimum + last;
+            if book.sequence { last = value; }
+            spectrum[channels[0]][start + d * stride] += value as f32;
+        }
     }
     return true;
 }
@@ -112,7 +136,8 @@ fn detail_vorbis_residues(bits: DetailLsbReader&, setup: const DetailVorbisSetup
     let end = min(residue.end, capacity);
     let partitions = (end - start) / residue.partition;
     let classbook = setup.books[residue.classbook];
-    var classes: u8[32768] = [0; 32768];
+    var classes: u8[..32768] = [];
+    classes.resize(lanes * partitions, 0);
     for pass in 8 {
         var partition: i64 = 0;
         while partition < partitions {

@@ -101,7 +101,7 @@ fn read_frames(reader: AudioReader&, out: f32[:]) -> i64, Error {
     if reader.detail_info.format == AudioFormat.Flac { count, error = detail_read_flac(reader.detail_bytes, reader.detail_flac, reader.detail_workspace, out); }
     else if reader.detail_info.format == AudioFormat.Mp3 { count, error = detail_read_mp3(reader.detail_bytes, reader.detail_mp3, out); }
     else if reader.detail_info.format == AudioFormat.Vorbis { count, error = detail_read_vorbis(reader.detail_bytes, reader.detail_vorbis, reader.detail_workspace, out); }
-    else if reader.detail_info.format == AudioFormat.Aac { count, error = detail_read_aac(reader.detail_bytes, reader.detail_aac, out); }
+    else if reader.detail_info.format == AudioFormat.Aac { count, error = detail_read_aac(reader.detail_bytes, reader.detail_aac, reader.detail_workspace, out); }
     else if reader.detail_info.format == AudioFormat.Opus { count, error = detail_read_opus(reader.detail_bytes, reader.detail_opus, out); }
     else { error = detail_error(ErrorKind.UnknownFormat); }
     if error.kind != ErrorKind.InvalidBuffer { reader.detail_error = error; }
