@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Inspect and decode WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A in Goose, export WAV and FLAC, play sounds through the bundled mixer, render headlessly and synthesize sound effects.">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Benchmarks · Gabble">
+  <meta property="og:description" content="Inspect and decode WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A in Goose, export WAV and FLAC, play sounds through the bundled mixer, render headlessly and synthesize sound effects.">
+
+  <title>Benchmarks · Gabble</title>
+  <link rel="canonical" href="https://nicodes.github.io/gabble/benchmarks/">
+
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../" aria-label="Gabble home"><span class="brand-icon" aria-hidden="true">G</span>Gabble</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../docs/">Docs</a><a href="../benchmarks/" aria-current="page">Benchmarks</a><a href="https://github.com/nicodes/gabble">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <a href="#benchmarks">Benchmarks</a>
+    </nav>
+  </aside>
+  <article class="article">
+    <h1 class="visually-hidden">Benchmarks</h1>
+<section>
+  <h2 id="benchmarks">Benchmarks</h2>
+  <p>Measured on 2026-12-09 with release <strong>v0.4.2</strong> (commit <code>cbe024b</code>). Each case decodes one 30 second stereo 44.1 kHz clip from bytes in memory to interleaved <code>f32</code>, or renders 10 seconds of mono sound, and the median over 7 interleaved rounds is shown.</p>
+  <h3 id="benchmark-method">Method</h3>
+  <ul>
+    <li><strong>Machine.</strong> AMD Ryzen AI 7 350 w/ Radeon 860M, 16 logical CPUs, Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43. Every program was pinned with <code>taskset</code> to CPUs 10-12. The host is shared, so the tables show medians of interleaved runs, never single runs.</li>
+    <li><strong>Compilers.</strong> goose v2026.4 (runtime dce889723a23), which builds through <code>cc</code>: clang version 20.1.2 (https://github.com/ziglang/zig-bootstrap 7ef74e656cf8ddbd6bf891a8475892aa1afa6891). rustc 1.94.0 (4a4ef493e 2026-03-02). The Zig <code>cc</code> used here builds for the native CPU, so numbers on a plain system compiler can differ.</li>
+    <li><strong>References.</strong> symphonia 0.5.5 (Cargo.lock), dr_libs dfbebc3 (dr_wav, dr_flac, dr_mp3; pinned by SHA-256), minimp3 6f07938 (pinned by SHA-256), stb_vorbis 6b5799b (stb, pinned by SHA-256). They are development-only, pinned by lock file, tag or SHA-256, and never ship.</li>
+    <li><strong>Verdicts.</strong> The ratio is Gabble, Loon or Emden divided by the best reference for the same row (below 1 is faster). Ahead is under 0.90, parity is 0.90 to 1.10 and behind is over 1.10. Rows with large spread (sub-millisecond cases) are only good to about 10 percent.</li>
+  </ul>
+</section>
+<section>
+  <h3 id="benchmark-results">Results</h3>
+  <div class="table-scroll"><table><thead><tr><th scope="col">Case</th><th scope="col">Gabble ms</th><th scope="col">References ms (fastest first)</th><th scope="col">Gabble / best</th><th scope="col">Verdict</th><th scope="col">Peak MiB (Gabble vs best)</th><th scope="col">Why</th></tr></thead><tbody><tr><td>WAV 16-bit stereo</td><td>0.80</td><td>dr_wav 0.51, symphonia 3.89</td><td>1.59</td><td><strong>behind</strong></td><td>19.2 vs 17.8</td><td>dr_wav converts 16-bit samples with a hand-vectorised loop that is close to a memory copy. Gabble&#x27;s loop is checked and auto-vectorised by clang, and at under a millisecond the run is dominated by allocating and touching the 10.6 MiB output.</td></tr><tr><td>FLAC 16-bit stereo</td><td>16.64</td><td>dr_flac 12.74, symphonia 14.35</td><td>1.31</td><td><strong>behind</strong></td><td>17.5 vs 22.1</td><td>The residual decode and the CRC-16 (now eight bytes a step) are on par. The remaining gap is the LPC predictor: dr_flac uses hand-written SIMD predictors, while Gabble&#x27;s bounds-checked scalar loop is the fastest form the compiler produced (rewrites that dropped the checks were slower because of store-forwarding stalls).</td></tr><tr><td>MP3 192 kbps</td><td>27.86</td><td>dr_mp3 15.92, minimp3 18.37, symphonia 23.34</td><td>1.75</td><td><strong>behind</strong></td><td>15.2 vs 13.7</td><td>minimp3 and dr_mp3 use SIMD intrinsics for the polyphase filterbank and IMDCT. Gabble uses four-lane scalar accumulators and has no portable SIMD to use.</td></tr><tr><td>Ogg Vorbis ~160 kbps</td><td>43.61</td><td>symphonia 20.21, stb_vorbis 25.86</td><td>2.16</td><td><strong>behind</strong></td><td>16.6 vs 15.9</td><td>Huffman decoding and the inverse MDCT are now table-driven and FFT-based and the output is bit-identical to before, but the floor, residue and overlap-add stages are still scalar and checked. symphonia and stb_vorbis use vectorised inner loops and unchecked indexing.</td></tr><tr><td>M4A / AAC-LC 160 kbps</td><td>28.82</td><td>symphonia 17.43</td><td>1.65</td><td><strong>behind</strong></td><td>15.3 vs 15.2</td><td>Table-driven spectral Huffman decoding and an FFT-based IMDCT, but the same scalar and checked stages as Vorbis remain. symphonia is the only reference for M4A.</td></tr></tbody></table></div>
+  <p>Gabble is behind the best reference on every codec here. That is the honest state: the second performance pass roughly halved the lossy decoders again but did not reach the SIMD-based C and Rust decoders. Memory is at parity or better, because Gabble keeps one output buffer and small tables. Synthesis and offline mixing have no peer library with the same API, so they are listed for the record.</p>
+  <div class="table-scroll"><table><thead><tr><th scope="col">Case (10 s mono)</th><th scope="col">Median ms</th><th scope="col">Realtime</th></tr></thead><tbody><tr><td>sine</td><td>4.679</td><td>2148x</td></tr><tr><td>square</td><td>3.093</td><td>3249x</td></tr><tr><td>saw</td><td>2.192</td><td>4584x</td></tr><tr><td>triangle</td><td>2.053</td><td>4895x</td></tr><tr><td>noise</td><td>1.795</td><td>5598x</td></tr><tr><td>square-filter</td><td>3.388</td><td>2966x</td></tr><tr><td>square-fx</td><td>18.004</td><td>558x</td></tr><tr><td>mix 1</td><td>0.011</td><td>93197x</td></tr><tr><td>mix 8</td><td>0.081</td><td>98677x</td></tr><tr><td>mix 64</td><td>0.652</td><td>98201x</td></tr></tbody></table></div>
+</section>
+<section>
+  <h3 id="benchmark-rerun">Run it yourself</h3>
+  <p><code>mise run bench</code> builds the Gabble driver and the references (this needs Rust, a C or C++ compiler and, for Gabble, Python with <code>av</code> and <code>numpy</code>), runs them interleaved and prints medians and spread. Set <code>BENCH_CPUS</code> (for example <code>10-12</code>) or pass <code>--cpus</code> to pin the processes. <code>python3 benchmarks/run.py --record --version vX.Y.Z</code> writes <code>benchmarks/results/&lt;date&gt;-vX.Y.Z.json</code> with the machine, kernel, compilers, reference versions, commit, pinning, raw runs, medians and spread. This page is generated from the newest file in that folder. Benchmarks are not part of <code>mise run test</code>.</p>
+</section>
+
+  </article>
+</div>
+  </main>
+</body>
+</html>
