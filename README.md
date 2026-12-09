@@ -22,7 +22,7 @@ goose run examples/synth.goose -- chime.wav --play
 Import Gabble from your entry file. Goose fetches the tagged version on the first run. In a game that already has Goose's mixer open, load a sound once, play it when needed, and release it when its asset group unloads.
 
 ```goose
-import gabble from "nicodes/gabble@v0.4.0";
+import gabble from "nicodes/gabble@v0.4.1";
 import gabble.playback;
 import audio;
 
@@ -49,7 +49,7 @@ Full-clip operations accept `gabble::Limits { max_frames: ... }` and default to 
 Import `gabble.synth` to make sound effects without audio files. A `Tone` describes one note and `synth_tone` renders it into a mono `Clip`. Rendering is deterministic and needs no audio device.
 
 ```goose
-import gabble from "nicodes/gabble@v0.4.0";
+import gabble from "nicodes/gabble@v0.4.1";
 import gabble.synth;
 import gabble.playback;
 import audio;
@@ -102,6 +102,7 @@ Use Mise 2026.11.7 or later to install the pinned development tools. The native 
 mise run setup
 mise run build
 mise run test
+mise run bench   # optional: decode benchmarks against symphonia, dr_libs, minimp3 and stb_vorbis
 ```
 
 The build verifies native executables in `.artifacts/build`. The tests cover codec and malformed-input cases, offline playback, atomic writes, and independent package consumers. [Third-party notices](THIRD_PARTY_NOTICES.txt)

@@ -81,13 +81,13 @@
   <h2 id="install">Install Goose</h2>
   <p>Install <a href="https://github.com/aardappel/goose/releases/tag/v2026.4">Goose v2026.4</a> or a compatible later version. Put <code>goose</code> on your PATH and check it.</p>
   <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose --version</code><button type="button" class="copy" data-copy aria-label="Copy version command" hidden></button></figcaption><pre>goose v2026.4 (runtime dce889723a23)</pre></figure>
-  <p>Gabble is a Goose package. You do not install it separately: the first program that imports <code>nicodes/gabble@v0.4.0</code> makes Goose fetch the tagged source into <code>GOOSE_HOME</code> (default <code>~/.goose</code>). After that you can add <code>--offline</code> to any <code>goose</code> command. Playback uses the <code>audio</code> module that ships with Goose, so there is nothing else to install.</p>
-  <p>Gabble was called Riffle until v0.3.0. To migrate, import <code>nicodes/gabble@v0.4.0</code>, write <code>import gabble;</code> and use <code>gabble::</code>, <code>gabble.playback</code> and <code>gabble.synth</code>.</p>
+  <p>Gabble is a Goose package. You do not install it separately: the first program that imports <code>nicodes/gabble@v0.4.1</code> makes Goose fetch the tagged source into <code>GOOSE_HOME</code> (default <code>~/.goose</code>). After that you can add <code>--offline</code> to any <code>goose</code> command. Playback uses the <code>audio</code> module that ships with Goose, so there is nothing else to install.</p>
+  <p>Gabble was called Riffle until v0.3.0. To migrate, import <code>nicodes/gabble@v0.4.1</code>, write <code>import gabble;</code> and use <code>gabble::</code>, <code>gabble.playback</code> and <code>gabble.synth</code>.</p>
 </section>
 <section>
   <h2 id="inspect">Inspect a WAV</h2>
   <p>Save <a href="../assets/inspect.goose" download>inspect.goose</a> and <a href="../assets/cue.wav" download>cue.wav</a> in the same directory. The example embeds the file at compile time. <code>open_audio</code> detects its format from the contents.</p>
-  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>inspect.goose</strong><button type="button" class="copy" data-copy aria-label="Copy inspect.goose" hidden></button></div><pre tabindex="0"><code>import gabble from &quot;nicodes/gabble@v0.4.0&quot;;
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>inspect.goose</strong><button type="button" class="copy" data-copy aria-label="Copy inspect.goose" hidden></button></div><pre tabindex="0"><code>import gabble from &quot;nicodes/gabble@v0.4.1&quot;;
 import os;
 
 fn main() {
@@ -97,7 +97,7 @@ fn main() {
     print(info.frame_count, &quot; frames at &quot;, info.sample_rate, &quot; Hz&quot;);
     print(info.channels, &quot; channel(s), &quot;, info.format);
 }</code></pre></div>
-  <p>The first run fetches <a href="https://github.com/nicodes/gabble/tree/v0.4.0">Gabble v0.4.0</a>. After that, you can run <code>goose run --offline inspect.goose</code>.</p>
+  <p>The first run fetches <a href="https://github.com/nicodes/gabble/tree/v0.4.1">Gabble v0.4.1</a>. After that, you can run <code>goose run --offline inspect.goose</code>.</p>
   <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run inspect.goose</code><button type="button" class="copy" data-copy aria-label="Copy launch command" hidden></button></figcaption><pre>7200 frames at 48000 Hz
 1 channel(s), AudioFormat.Wav</pre></figure>
   <p>Point <code>embed_file</code> at another <a href="../docs/#formats">supported audio file</a> to inspect it with the same code.</p>
@@ -105,7 +105,7 @@ fn main() {
 <section>
   <h2 id="read">Read any file from a path</h2>
   <p>Save <a href="../assets/frames.goose" download>frames.goose</a>. It takes a path on the command line, opens a streaming reader and decodes the whole file in 1,024-frame chunks.</p>
-  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>frames.goose</strong><button type="button" class="copy" data-copy aria-label="Copy frames.goose" hidden></button></div><pre tabindex="0"><code>import gabble from &quot;nicodes/gabble@v0.4.0&quot;;
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>frames.goose</strong><button type="button" class="copy" data-copy aria-label="Copy frames.goose" hidden></button></div><pre tabindex="0"><code>import gabble from &quot;nicodes/gabble@v0.4.1&quot;;
 import os;
 
 fn run() -&gt; i32 {
@@ -166,7 +166,7 @@ out/powerup.wav 22050 frames at 44100 Hz</pre></figure>
 <section>
   <h2 id="project">Use Gabble in a project</h2>
   <p>Import the pinned tag from your entry file. Add the playback and synthesis modules only where you need them; the core import has no dependency on the mixer.</p>
-  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>imports</strong><button type="button" class="copy" data-copy aria-label="Copy imports" hidden></button></div><pre tabindex="0"><code>import gabble from "nicodes/gabble@v0.4.0";
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>imports</strong><button type="button" class="copy" data-copy aria-label="Copy imports" hidden></button></div><pre tabindex="0"><code>import gabble from "nicodes/gabble@v0.4.1";
 import gabble.playback;   // load_sound, decode_sound, sound_from_clip (needs import audio;)
 import gabble.synth;      // Tone, synth_tone, silence, mix_into, scale
 import audio;             // Goose's bundled mixer</code></pre></div>
