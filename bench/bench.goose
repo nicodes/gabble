@@ -62,13 +62,14 @@ fn run() -> i32 {
         else if arguments[2] == "saw" { wave = gabble::Wave.Saw; }
         else if arguments[2] == "triangle" { wave = gabble::Wave.Triangle; }
         else if arguments[2] == "noise" { wave = gabble::Wave.Noise; }
-        else if arguments[2] == "square-fx" { wave = gabble::Wave.Square; }
+        else if arguments[2] == "square-fx" || arguments[2] == "square-filter" { wave = gabble::Wave.Square; }
         for i in iterations {
             var tone = gabble::Tone { wave: wave, frequency: 440.0, duration: 10.0, .. };
             if arguments[2] == "square-fx" {
                 tone.lowpass = 4000.0; tone.lowpass_end = 800.0; tone.vibrato_rate = 5.0; tone.vibrato_depth = 0.3;
                 tone.end_frequency = 880.0;
             }
+            if arguments[2] == "square-filter" { tone.lowpass = 3000.0; tone.highpass = 120.0; }
             let start = clock_ns();
             let clip, error = gabble::synth_tone(tone);
             let elapsed = clock_ns() - start;
