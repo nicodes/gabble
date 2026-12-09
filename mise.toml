@@ -63,4 +63,4 @@ run = "python tests/consumer.py"
 
 [tasks.bench]
 description = "Benchmark decoding, synthesis and mixing against symphonia, dr_libs, minimp3 and stb_vorbis (development only)"
-run = "python tools/bench.py"
+run = "python benchmarks/run.py"

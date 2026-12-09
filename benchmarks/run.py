@@ -1,13 +1,15 @@
 """Development-only benchmark runner: Gabble against symphonia, dr_libs, minimp3 and stb_vorbis.
 
-Usage: python tools/bench.py [--rounds N] [--iterations N] [--cpus LIST] [--only NAME,...] [--no-references]
+Usage: python benchmarks/run.py [--rounds N] [--iterations N] [--cpus LIST] [--only NAME,...] [--no-references]
 
-Builds the Gabble driver (bench/bench.goose) and the reference programs (bench/reference), generates the shared
-30 second inputs (tools/gen_bench_audio.py, needs `av` and `numpy`: pass --python PYTHON for an interpreter that has
+Builds the Gabble driver (benchmarks/bench.goose) and the reference programs (benchmarks/reference), generates the shared
+30 second inputs (benchmarks/gen_audio.py, needs `av` and `numpy`: pass --python PYTHON for an interpreter that has
 them), then runs every case interleaved for several rounds and prints medians with the spread. Everything lands in
 .artifacts/bench; reference sources are fetched at pinned versions and never committed.
 """
 import argparse
+import datetime
+import platform
 import hashlib
 import json
 import os
@@ -50,6 +52,31 @@ SYNTH_CASES = ["sine", "square", "saw", "triangle", "noise", "square-filter", "s
 MIX_VOICES = [1, 8, 64]
 
 
+REFERENCES = {"symphonia": "0.5.5 (Cargo.lock)", "dr_libs": "dfbebc3 (dr_wav, dr_flac, dr_mp3; pinned by SHA-256)",
+              "minimp3": "6f07938 (pinned by SHA-256)", "stb_vorbis": "6b5799b (stb, pinned by SHA-256)"}
+
+
+def capture(cmd):
+    try:
+        return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return ""
+
+
+def machine():
+    cpu = ""
+    try:
+        cpu = next(line.split(":", 1)[1].strip() for line in open("/proc/cpuinfo") if line.startswith("model name"))
+    except (OSError, StopIteration):
+        cpu = platform.processor()
+    return dict(cpu=cpu, logical_cpus=os.cpu_count(), os=platform.platform(), kernel=platform.release())
+
+
+def compilers():
+    return dict(goose=capture(["goose", "--version"]), cc=capture(["cc", "--version"]).splitlines()[:1],
+                rustc=capture(["rustc", "--version"]))
+
+
 def run(cmd, **kwargs):
     return subprocess.run(cmd, check=True, **kwargs)
 
@@ -57,10 +84,10 @@ def run(cmd, **kwargs):
 def prepare(python, references):
     WORK.mkdir(parents=True, exist_ok=True)
     gabble = WORK / f"gabble-bench{EXE}"
-    run(["goose", "build", "--offline", "bench/bench.goose", "-o", str(gabble)], cwd=ROOT)
+    run(["goose", "build", "--offline", "benchmarks/bench.goose", "-o", str(gabble)], cwd=ROOT)
     audio = WORK / "audio"
     if not (audio / "bench.m4a").exists():
-        run([python, "-I", str(ROOT / "tools" / "gen_bench_audio.py"), str(audio)])
+        run([python, "-I", str(ROOT / "benchmarks" / "gen_audio.py"), str(audio)])
     programs = {"gabble": [str(gabble)]}
     if references:
         include = WORK / "include"
@@ -72,13 +99,13 @@ def prepare(python, references):
                 if hashlib.sha256(data).hexdigest() != digest:
                     raise SystemExit(f"{name}: unexpected content from {url}")
                 target.write_bytes(data)
-        c_dir = ROOT / "bench" / "reference" / "c"
+        c_dir = ROOT / "benchmarks" / "reference" / "c"
         ref_c = WORK / f"ref_c{EXE}"
         run(["cc", "-O2", f"-I{include}", str(c_dir / "ref.c"), str(c_dir / "stbv.c"), "-o", str(ref_c), "-lm"])
         for lib in ("dr_wav", "dr_flac", "dr_mp3", "minimp3", "stb_vorbis"):
             programs[lib] = [str(ref_c), lib]
         env = dict(os.environ, CARGO_TARGET_DIR=str(WORK / "rust-target"))
-        run(["cargo", "build", "--release", "--locked"], cwd=ROOT / "bench" / "reference" / "rust", env=env)
+        run(["cargo", "build", "--release", "--locked"], cwd=ROOT / "benchmarks" / "reference" / "rust", env=env)
         programs["symphonia"] = [str(WORK / "rust-target" / "release" / f"gabble-bench-reference{EXE}")]
     return programs, audio
 
@@ -111,6 +138,8 @@ def main():
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--no-references", action="store_true")
     parser.add_argument("--json", default="")
+    parser.add_argument("--record", action="store_true", help="write benchmarks/results/<date>-v<version>.json")
+    parser.add_argument("--version", default="")
     args = parser.parse_args()
     only = set(filter(None, args.only.split(",")))
     programs, audio = prepare(args.python, not args.no_references)
@@ -151,8 +180,18 @@ def main():
         print(f"{case:<20}{program:<11}{median / 1e6:>10.2f}{values[0] / 1e6:>9.2f}{values[-1] / 1e6:>9.2f}{spread:>9.1f}{rtf:>8.0f}{mbs:>9.1f}{rss:>9.1f}  {row['checksum']}")
         results.append(dict(case=case, program=program, median_ns=median, min_ns=values[0], max_ns=values[-1],
                             seconds=seconds, rtf=rtf, mb_per_s=mbs, rss_mib=rss, checksum=row["checksum"], samples=len(values)))
-    if args.json:
-        Path(args.json).write_text(json.dumps(results, indent=1))
+    target = args.json
+    if args.record:
+        version = args.version or subprocess.run(["git", "describe", "--tags", "--abbrev=0"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        target = str(ROOT / "benchmarks" / "results" / f"{datetime.date.today().isoformat()}-{version}.json")
+        Path(target).parent.mkdir(exist_ok=True)
+    if target:
+        for item in results:
+            item["raw_ns"] = samples[(item["case"], item["program"])]
+        Path(target).write_text(json.dumps(dict(
+            project="gabble", version=args.version or None, commit=capture(["git", "rev-parse", "HEAD"]),
+            date=datetime.date.today().isoformat(), pinning=args.cpus or "none", rounds=args.rounds, iterations=args.iterations,
+            machine=machine(), compilers=compilers(), references=REFERENCES, results=results), indent=1))
 
 
 if __name__ == "__main__":

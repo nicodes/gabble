@@ -102,7 +102,7 @@ Use Mise 2026.11.7 or later to install the pinned development tools. The native 
 mise run setup
 mise run build
 mise run test
-mise run bench   # optional: decode benchmarks against symphonia, dr_libs, minimp3 and stb_vorbis
+mise run bench   # optional (see benchmarks/README.md): decode benchmarks against symphonia, dr_libs, minimp3 and stb_vorbis
 ```
 
 The build verifies native executables in `.artifacts/build`. The tests cover codec and malformed-input cases, offline playback, atomic writes, and independent package consumers. [Third-party notices](THIRD_PARTY_NOTICES.txt)

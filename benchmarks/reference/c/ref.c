@@ -1,5 +1,5 @@
 /* Development-only benchmark reference: decodes a whole file with dr_libs, minimp3 or stb_vorbis, N times, and
- * prints the same RESULT lines as bench/bench.goose. Never shipped. Headers are fetched by tools/bench.py. */
+ * prints the same RESULT lines as benchmarks/bench.goose. Never shipped. Headers are fetched by benchmarks/run.py. */
 #define DR_WAV_IMPLEMENTATION
 #define DR_FLAC_IMPLEMENTATION
 #define DR_MP3_IMPLEMENTATION

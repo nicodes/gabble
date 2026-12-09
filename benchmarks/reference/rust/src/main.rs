@@ -1,5 +1,5 @@
 // Development-only benchmark reference: decodes a whole file with symphonia, N times, and prints the same RESULT
-// lines as bench/bench.goose. Never shipped.
+// lines as benchmarks/bench.goose. Never shipped.
 use std::io::Cursor;
 use std::time::Instant;
 use symphonia::core::audio::SampleBuffer;

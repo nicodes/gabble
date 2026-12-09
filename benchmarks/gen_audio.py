@@ -1,6 +1,6 @@
 """Development-only: generate the shared 30 second benchmark inputs in every container Gabble decodes.
 
-Usage: python tools/gen_bench_audio.py OUTPUT_DIR   (needs `pip install av numpy`; nothing here ships)
+Usage: python benchmarks/gen_audio.py OUTPUT_DIR   (needs `pip install av numpy`; nothing here ships)
 """
 import sys
 from pathlib import Path

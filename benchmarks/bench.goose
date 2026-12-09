@@ -4,7 +4,7 @@ import binary;
 import os;
 import std;
 
-// Development-only benchmark driver; run through `mise run bench` (tools/bench.py). Each mode prints one
+// Development-only benchmark driver; run through `mise run bench` (benchmarks/run.py). Each mode prints one
 // `RESULT key=value ...` line per iteration so the runner can take medians.
 //
 //   decode FILE ITERATIONS        decode a whole file with decode_audio
