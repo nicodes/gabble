@@ -1,4 +1,4 @@
-import gabble from "nicodes/gabble@v0.4.0";
+import gabble from "nicodes/gabble@v0.4.1";
 import os;
 
 // Decode any supported file and export it as WAV or FLAC, chosen by the output extension.

@@ -1,4 +1,4 @@
-import gabble from "nicodes/gabble@v0.4.0";
+import gabble from "nicodes/gabble@v0.4.1";
 import os;
 
 const MAX_BYTES:  i64 = 8 * 1024 * 1024;  // your own cap on encoded input

@@ -1,4 +1,4 @@
-import gabble from "nicodes/gabble@v0.4.0";
+import gabble from "nicodes/gabble@v0.4.1";
 import os;
 
 fn run() -> i32 {
