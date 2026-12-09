@@ -148,9 +148,11 @@ fn read_frames(reader: WavReader&, out: f32[:]) -> i64, Error {
     let sample_count = count * channels;
     match reader.detail_info.encoding {
         Pcm16 => {
+            let source = data[first_sample * 2..(first_sample + sample_count) * 2];
+            let target = out[..sample_count];
             for i in sample_count {
-                let sample, _ = binary::read_i16le(data, (first_sample + i) * 2);
-                out[i] = sample / 32768.0;
+                let sample = source[i * 2] | ((source[i * 2 + 1] as i32) << 8);
+                target[i] = ((sample ^ 32768) - 32768) * (1.0 / 32768.0);
             }
         },
         Pcm24 => {
