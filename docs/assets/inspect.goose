@@ -1,8 +1,8 @@
-import riffle from "nicodes/riffle@v0.3.0";
+import gabble from "nicodes/gabble@v0.4.0";
 import os;
 
 fn main() {
-    let reader, err = riffle::open_audio(embed_file("cue.wav"));
+    let reader, err = gabble::open_audio(embed_file("cue.wav"));
     guard err.ok() else { write_stderr(str(err, "\n")); exit(1); }
     let info = reader.info();
     print(info.frame_count, " frames at ", info.sample_rate, " Hz");

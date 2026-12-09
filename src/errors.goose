@@ -1,6 +1,6 @@
 import std;
 
-namespace riffle;
+namespace gabble;
 
 enum ErrorKind {
     Ok,

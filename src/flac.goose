@@ -4,7 +4,7 @@ import .format;
 import binary;
 import std;
 
-namespace riffle;
+namespace gabble;
 
 struct DetailFlacReader {
     metadata:       AudioInfo = AudioInfo {},

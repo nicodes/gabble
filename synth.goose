@@ -1,8 +1,8 @@
-import .riffle;
+import .gabble;
 import math;
 import std;
 
-namespace riffle;
+namespace gabble;
 
 // Procedural sound synthesis. A `Tone` describes one note and `synth_tone` renders it as a mono `Clip`. `mix_into`
 // layers clips into a longer one, so a sequence of tones makes a jingle. Rendering is deterministic: the same `Tone`

@@ -1,5 +1,5 @@
-import riffle from "nicodes/riffle@v0.3.0";
-import riffle.playback;
+import gabble from "nicodes/gabble@v0.4.0";
+import gabble.playback;
 import audio;
 import os;
 
@@ -8,8 +8,8 @@ let COIN = embed_file("cue.wav");
 
 struct Sounds { coin: audio::Sound }
 
-fn load_sounds() -> Sounds, riffle::Error {
-    let coin, err = riffle::decode_sound(COIN);
+fn load_sounds() -> Sounds, gabble::Error {
+    let coin, err = gabble::decode_sound(COIN);
     return Sounds { coin }, err;
 }
 

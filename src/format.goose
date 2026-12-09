@@ -1,4 +1,4 @@
-namespace riffle;
+namespace gabble;
 
 enum AudioFormat { Unknown, Wav, Flac, Mp3, Vorbis, Aac, Opus }
 

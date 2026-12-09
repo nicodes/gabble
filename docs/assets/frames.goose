@@ -1,4 +1,4 @@
-import riffle from "nicodes/riffle@v0.3.0";
+import gabble from "nicodes/gabble@v0.4.0";
 import os;
 
 fn run() -> i32 {
@@ -8,7 +8,7 @@ fn run() -> i32 {
     // The reader borrows these bytes, so keep them alive while reading.
     var bytes: u8[>..] = [];
     guard read_file(arguments[1], bytes) else { write_stderr(str(arguments[1], ": could not read file\n")); return 1; }
-    var reader, err = riffle::open_audio(bytes);
+    var reader, err = gabble::open_audio(bytes);
     guard err.ok() else { write_stderr(str(arguments[1], ": ", err, "\n")); return 1; }
 
     let info = reader.info();

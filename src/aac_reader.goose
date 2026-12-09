@@ -5,7 +5,7 @@ import .transform;
 import math;
 import std;
 
-namespace riffle;
+namespace gabble;
 
 struct DetailAacReader {
     track:             DetailAacTrack = DetailAacTrack {},

@@ -4,7 +4,7 @@ import math;
 import os;
 import std;
 
-namespace riffle;
+namespace gabble;
 
 struct Clip {
     sample_rate: i32      = 0,

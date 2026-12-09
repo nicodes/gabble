@@ -5,7 +5,7 @@ import binary;
 import math;
 import std;
 
-namespace riffle;
+namespace gabble;
 
 struct DetailVorbisReader {
     ogg:           DetailOggReader   = DetailOggReader {},

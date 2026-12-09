@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Inspect and decode WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A in Goose, export WAV and FLAC, play sounds through the bundled mixer, render headlessly and synthesize sound effects.">
   <meta name="theme-color" content="#101419">
-  <meta property="og:title" content="Riffle">
+  <meta property="og:title" content="Gabble">
   <meta property="og:description" content="Inspect and decode WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A in Goose, export WAV and FLAC, play sounds through the bundled mixer, render headlessly and synthesize sound effects.">
 
-  <title>Riffle</title>
-  <link rel="canonical" href="https://nicodes.github.io/riffle/">
+  <title>Gabble</title>
+  <link rel="canonical" href="https://nicodes.github.io/gabble/">
 
   <link rel="stylesheet" href="./assets/site.css">
   <script src="./assets/site.js" defer></script>
@@ -19,13 +19,13 @@
   <a class="skip" href="#main">Skip to content</a>
   <header class="masthead">
     <div class="wrap masthead-inner">
-      <a class="brand" href="./" aria-label="Riffle home"><span class="brand-icon" aria-hidden="true">R</span>Riffle</a>
-      <nav class="navigation" aria-label="Main navigation"><a href="./start/">Quickstart</a><a href="./docs/">Docs</a><a href="https://github.com/nicodes/riffle">GitHub</a></nav>
+      <a class="brand" href="./" aria-label="Gabble home"><span class="brand-icon" aria-hidden="true">G</span>Gabble</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="./start/">Quickstart</a><a href="./docs/">Docs</a><a href="https://github.com/nicodes/gabble">GitHub</a></nav>
     </div>
   </header>
   <main id="main">
 <style>
-/* Riffle site-local styles. The shared theme files stay untouched. */
+/* Gabble site-local styles. The shared theme files stay untouched. */
 .article table { width: 100%; border-collapse: collapse; margin: 1.1rem 0; font-size: .94rem; }
 .article th, .article td { text-align: left; vertical-align: top; padding: .6rem .75rem; border-bottom: 1px solid var(--line); }
 .article th { color: var(--text); background: var(--raised); font-weight: 650; }
@@ -104,10 +104,10 @@
   <section>
     <h2 id="one-note">One note</h2>
     <p>A coin pickup is one <code>Tone</code>. Render it, then export it or play it.</p>
-<div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>coin from sfx.goose</strong><button type="button" class="copy" data-copy aria-label="Copy coin from sfx.goose" hidden></button></div><pre tabindex="0"><code>fn coin() -&gt; riffle::Clip, riffle::Error {
-    return riffle::synth_tone(riffle::Tone {
-        wave:     riffle::Wave.Square, frequency: 988.0, jump_semitones: 5.0, jump_time: 0.06, duration: 0.2, duty: 0.25,
-        envelope: riffle::Envelope { attack: 0.001, decay: 0.05, sustain: 0.5, release: 0.1 }, volume: 0.5, ..
+<div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>coin from sfx.goose</strong><button type="button" class="copy" data-copy aria-label="Copy coin from sfx.goose" hidden></button></div><pre tabindex="0"><code>fn coin() -&gt; gabble::Clip, gabble::Error {
+    return gabble::synth_tone(gabble::Tone {
+        wave:     gabble::Wave.Square, frequency: 988.0, jump_semitones: 5.0, jump_time: 0.06, duration: 0.2, duty: 0.25,
+        envelope: gabble::Envelope { attack: 0.001, decay: 0.05, sustain: 0.5, release: 0.1 }, volume: 0.5, ..
     });
 }</code></pre></div>
     <div class="actions"><a class="button primary" href="./start/">Quickstart</a><a class="button secondary" href="./docs/#api">API reference</a></div>

@@ -1,20 +1,20 @@
-import riffle from "nicodes/riffle@v0.3.0";
+import gabble from "nicodes/gabble@v0.4.0";
 import os;
 
 const MAX_BYTES:  i64 = 8 * 1024 * 1024;  // your own cap on encoded input
 const MAX_FRAMES: i64 = 10 * 48000;       // at most ten seconds at 48 kHz
 
 // Decode bytes from an untrusted source and say what went wrong in terms a caller can act on.
-fn decode_untrusted(bytes: const u8[:]) -> riffle::Clip, riffle::Error {
-    if bytes.len > MAX_BYTES { return riffle::Clip {}, riffle::Error { kind: riffle::ErrorKind.TooLarge, .. }; }
-    return riffle::decode_audio(bytes, riffle::Limits { max_frames: MAX_FRAMES });
+fn decode_untrusted(bytes: const u8[:]) -> gabble::Clip, gabble::Error {
+    if bytes.len > MAX_BYTES { return gabble::Clip {}, gabble::Error { kind: gabble::ErrorKind.TooLarge, .. }; }
+    return gabble::decode_audio(bytes, gabble::Limits { max_frames: MAX_FRAMES });
 }
 
-fn describe(err: riffle::Error) -> u8[>..] {
+fn describe(err: gabble::Error) -> u8[>..] {
     return match err.kind {
         TooLarge => str("too long: limit is ", MAX_FRAMES, " frames"),
         UnknownFormat => str("not an audio file we know"),
-        UnsupportedCodec => str("valid audio, but a codec Riffle does not decode: ", err.detail[..]),
+        UnsupportedCodec => str("valid audio, but a codec Gabble does not decode: ", err.detail[..]),
         Truncated => str("file ends early, at byte ", err.byte_offset),
         _ => str(err),
     };

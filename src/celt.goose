@@ -2,7 +2,7 @@ import .celt_shape;
 import math;
 import std;
 
-namespace riffle;
+namespace gabble;
 
 struct DetailCeltFilter {
     pitch: i64 = 15,

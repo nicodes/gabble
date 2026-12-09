@@ -1,4 +1,4 @@
-namespace riffle;
+namespace gabble;
 
 // Codec constants from RFC 6716 and the standard 48 kHz CELT mode.
 

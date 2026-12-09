@@ -1,4 +1,4 @@
-Riffle uses standard MPEG Layer III tables in the lookup layout of
+Gabble uses standard MPEG Layer III tables in the lookup layout of
 minimp3, which is made available under CC0 1.0 Universal.
 https://github.com/lieff/minimp3/tree/48e3a085f0e1a99446b34614e1e7f17f09dc2e82
 https://creativecommons.org/publicdomain/zero/1.0/
