@@ -1,5 +1,6 @@
 import .bits;
 import .errors;
+import .flac_crc;
 import .format;
 import binary;
 import std;
@@ -97,7 +98,19 @@ fn detail_flac_crc(bytes: const u8[:], width: i32, polynomial: i32) -> i32 {
     if width == 8 {
         for byte in bytes { crc = DETAIL_FLAC_CRC8[(crc ^ byte) & 255]; }
     } else {
-        for byte in bytes { crc = ((crc << 8) & 65535) ^ (DETAIL_FLAC_CRC16[((crc >> 8) ^ byte) & 255]); }
+        // Eight bytes per step through the slicing tables, then the base table for the last few.
+        var at: i64 = 0;
+        while at + 8 <= bytes.len {
+            let b = bytes[at..at + 8];
+            let t = DETAIL_FLAC_CRC16_SLICE;
+            crc = t[1536 + ((crc >> 8) ^ b[0])] ^ t[1280 + ((crc & 255) ^ b[1])] ^ t[1024 + (b[2] as i32)] ^ t[768 + (b[3] as i32)] ^
+                t[512 + (b[4] as i32)] ^ t[256 + (b[5] as i32)] ^ t[b[6] as i32] ^ DETAIL_FLAC_CRC16[b[7] as i32];
+            at += 8;
+        }
+        while at < bytes.len {
+            crc = ((crc << 8) & 65535) ^ (DETAIL_FLAC_CRC16[((crc >> 8) ^ bytes[at]) & 255]);
+            at += 1;
+        }
     }
     return crc;
 }
