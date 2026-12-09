@@ -25,6 +25,57 @@ ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / ".artifacts" / "bench"
 EXE = ".exe" if os.name == "nt" else ""
 
+
+CONFIGS = ("baseline", "native")  # the CPU target of every program: what a plain compiler gives, and -march=native
+
+
+def probe_flags(flag):
+    run_probe = subprocess.run(["cc", *flag, "-dM", "-E", "-x", "c", os.devnull], capture_output=True, text=True)
+    return run_probe.returncode == 0 and "__AVX2__" not in run_probe.stdout
+
+
+def cc_flags(config):
+    """C and C++ flags that fix the CPU target, the same for Goose's generated C and the C references.
+
+    Baseline is the compiler's default x86-64 (SSE2) target; Zig cc defaults to the host CPU instead, so it is
+    pinned with -mcpu=baseline. Native is -march=native."""
+    if config == "native":
+        return ["-march=native"]
+    if probe_flags(["-march=x86-64"]):
+        return ["-march=x86-64", "-mtune=generic"]
+    if probe_flags(["-mcpu=baseline"]):  # Zig cc does not parse -march=x86-64; baseline is its generic target
+        return ["-mcpu=baseline"]
+    return []
+
+
+def reference_defines(config):
+    """Generic mode turns off the C references' own SIMD paths and their run-time CPU detection."""
+    return [] if config == "native" else ["-DDR_FLAC_NO_SIMD", "-DDR_MP3_NO_SIMD", "-DMINIMP3_NO_SIMD"]
+
+
+def rust_flags(config):
+    return "-C target-cpu=native" if config == "native" else ""
+
+
+def toolchain(config):
+    """Environment whose `cc` and `c++` add the config's flags, for Goose's C build and the C references."""
+    flags = cc_flags(config)
+    shim = WORK / f"shim-{config}"
+    shim.mkdir(parents=True, exist_ok=True)
+    for name in ("cc", "c++"):
+        real = shutil.which(name)
+        if real:
+            script = shim / name
+            script.write_text('#!/bin/sh\nexec "%s" %s "$@"\n' % (real, " ".join(flags)))
+            script.chmod(0o755)
+    return dict(os.environ, PATH=str(shim) + os.pathsep + os.environ["PATH"]), flags
+
+
+def describe(config):
+    return dict(goose_cc="cc -O2 " + " ".join(cc_flags(config)), c_references="cc -O2 " + " ".join(cc_flags(config) + reference_defines(config)),
+                rust="RUSTFLAGS='%s' (opt-level 3, lto)" % rust_flags(config),
+                compiler_default_native=not probe_flags([]))
+
 HEADERS = {
     "dr_wav.h": ("https://raw.githubusercontent.com/mackron/dr_libs/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_wav.h",
                  "b5e762adf507b1d7ed02bc479475b5520a80522f32fa8e25701c4279e50f5969"),
@@ -81,10 +132,13 @@ def run(cmd, **kwargs):
     return subprocess.run(cmd, check=True, **kwargs)
 
 
-def prepare(python, references):
+def prepare(python, references, config):
     WORK.mkdir(parents=True, exist_ok=True)
-    gabble = WORK / f"gabble-bench{EXE}"
-    run(["goose", "build", "--offline", "benchmarks/bench.goose", "-o", str(gabble)], cwd=ROOT)
+    env, _ = toolchain(config)
+    out = WORK / config
+    out.mkdir(exist_ok=True)
+    gabble = out / f"gabble-bench{EXE}"
+    run(["goose", "build", "--offline", "benchmarks/bench.goose", "-o", str(gabble)], cwd=ROOT, env=env)
     audio = WORK / "audio"
     if not (audio / "bench.m4a").exists():
         run([python, "-I", str(ROOT / "benchmarks" / "gen_audio.py"), str(audio)])
@@ -100,13 +154,13 @@ def prepare(python, references):
                     raise SystemExit(f"{name}: unexpected content from {url}")
                 target.write_bytes(data)
         c_dir = ROOT / "benchmarks" / "reference" / "c"
-        ref_c = WORK / f"ref_c{EXE}"
-        run(["cc", "-O2", f"-I{include}", str(c_dir / "ref.c"), str(c_dir / "stbv.c"), "-o", str(ref_c), "-lm"])
+        ref_c = out / f"ref_c{EXE}"
+        run(["cc", "-O2", *reference_defines(config), f"-I{include}", str(c_dir / "ref.c"), str(c_dir / "stbv.c"), "-o", str(ref_c), "-lm"], env=env)
         for lib in ("dr_wav", "dr_flac", "dr_mp3", "minimp3", "stb_vorbis"):
             programs[lib] = [str(ref_c), lib]
-        env = dict(os.environ, CARGO_TARGET_DIR=str(WORK / "rust-target"))
-        run(["cargo", "build", "--release", "--locked"], cwd=ROOT / "benchmarks" / "reference" / "rust", env=env)
-        programs["symphonia"] = [str(WORK / "rust-target" / "release" / f"gabble-bench-reference{EXE}")]
+        cargo_env = dict(os.environ, CARGO_TARGET_DIR=str(out / "rust-target"), RUSTFLAGS=rust_flags(config))
+        run(["cargo", "build", "--release", "--locked"], cwd=ROOT / "benchmarks" / "reference" / "rust", env=cargo_env)
+        programs["symphonia"] = [str(out / "rust-target" / "release" / f"gabble-bench-reference{EXE}")]
     return programs, audio
 
 
@@ -129,20 +183,8 @@ def peak_rss(command, cpus):
     return int(run([sys.executable, "-c", code] + prefix + command, capture_output=True, text=True).stdout)
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--rounds", type=int, default=7)
-    parser.add_argument("--iterations", type=int, default=5)
-    parser.add_argument("--cpus", default=os.environ.get("BENCH_CPUS", ""))
-    parser.add_argument("--only", default="")
-    parser.add_argument("--python", default=sys.executable)
-    parser.add_argument("--no-references", action="store_true")
-    parser.add_argument("--json", default="")
-    parser.add_argument("--record", action="store_true", help="write benchmarks/results/<date>-v<version>.json")
-    parser.add_argument("--version", default="")
-    args = parser.parse_args()
-    only = set(filter(None, args.only.split(",")))
-    programs, audio = prepare(args.python, not args.no_references)
+def bench(config, args, only):
+    programs, audio = prepare(args.python, not args.no_references, config)
 
     cases = []  # (case name, program name, command, inputs-per-iteration unit)
     for name, file, refs in DECODE_CASES:
@@ -167,6 +209,7 @@ def main():
             info[(case, program)] = rows[-1]
 
     results = []
+    print(f"[{config}] {describe(config)['goose_cc']}, RUSTFLAGS='{rust_flags(config)}'")
     print(f"{'case':<20}{'program':<11}{'median ms':>10}{'min':>9}{'max':>9}{'spread%':>9}{'RTF':>8}{'MB/s in':>9}{'RSS MiB':>9}  checksum")
     for case, program, command in cases:
         values = sorted(samples[(case, program)])
@@ -180,18 +223,43 @@ def main():
         print(f"{case:<20}{program:<11}{median / 1e6:>10.2f}{values[0] / 1e6:>9.2f}{values[-1] / 1e6:>9.2f}{spread:>9.1f}{rtf:>8.0f}{mbs:>9.1f}{rss:>9.1f}  {row['checksum']}")
         results.append(dict(case=case, program=program, median_ns=median, min_ns=values[0], max_ns=values[-1],
                             seconds=seconds, rtf=rtf, mb_per_s=mbs, rss_mib=rss, checksum=row["checksum"], samples=len(values)))
+    return results, samples
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rounds", type=int, default=7)
+    parser.add_argument("--iterations", type=int, default=5)
+    parser.add_argument("--cpus", default=os.environ.get("BENCH_CPUS", ""))
+    parser.add_argument("--only", default="")
+    parser.add_argument("--python", default=sys.executable)
+    parser.add_argument("--no-references", action="store_true")
+    parser.add_argument("--config", default="baseline", choices=("both",) + CONFIGS, help="CPU target of every program: generic x86-64 (the default, and the only one published) or native")
+    parser.add_argument("--json", default="")
+    parser.add_argument("--record", action="store_true", help="write benchmarks/results/<date>-v<version>.json")
+    parser.add_argument("--version", default="")
+    args = parser.parse_args()
+    only = set(filter(None, args.only.split(",")))
+    chosen = CONFIGS if args.config == "both" else (args.config,)
+    runs = {config: bench(config, args, only) for config in chosen}
+    results, samples = runs[chosen[0]]
     target = args.json
     if args.record:
         version = args.version or subprocess.run(["git", "describe", "--tags", "--abbrev=0"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
         target = str(ROOT / "benchmarks" / "results" / f"{datetime.date.today().isoformat()}-{version}.json")
         Path(target).parent.mkdir(exist_ok=True)
     if target:
-        for item in results:
-            item["raw_ns"] = samples[(item["case"], item["program"])]
-        Path(target).write_text(json.dumps(dict(
+        def with_raw(config):
+            rows, raw = runs[config]
+            return [dict(item, raw_ns=raw[(item["case"], item["program"])]) for item in rows]
+        document = dict(
             project="gabble", version=args.version or None, commit=capture(["git", "rev-parse", "HEAD"]),
             date=datetime.date.today().isoformat(), pinning=args.cpus or "none", rounds=args.rounds, iterations=args.iterations,
-            machine=machine(), compilers=compilers(), references=REFERENCES, results=results), indent=1))
+            machine=machine(), compilers=compilers(), references=REFERENCES, configuration=chosen[0],
+            flags={config: describe(config) for config in chosen}, results=with_raw(chosen[0]))
+        if len(chosen) > 1:
+            document["native_results"] = with_raw("native")
+        Path(target).write_text(json.dumps(document, indent=1))
 
 
 if __name__ == "__main__":
