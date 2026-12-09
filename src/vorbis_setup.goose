@@ -53,16 +53,19 @@ struct DetailVorbisMap {
 }
 
 struct DetailVorbisSetup {
-    short_size: i64                     = 0,
-    long_size:  i64                     = 0,
-    channels:   i64                     = 0,
-    modes:      i64                     = 0,
-    long_mode:  bool[64]                = [false; 64],
-    mapping:    u8[64]                  = [0; 64],
-    books:      DetailVorbisBook[256]   = [DetailVorbisBook {}; 256],
-    floors:     DetailVorbisFloor[64]   = [DetailVorbisFloor {}; 64],
-    residues:   DetailVorbisResidue[64] = [DetailVorbisResidue {}; 64],
-    maps:       DetailVorbisMap[64]     = [DetailVorbisMap {}; 64],
+    short_size:  i64                     = 0,
+    long_size:   i64                     = 0,
+    channels:    i64                     = 0,
+    mdct_short:  i64                     = 0,
+    mdct_long:   i64                     = 0,
+    floor_gains: i64                     = 0,
+    modes:       i64                     = 0,
+    long_mode:   bool[64]                = [false; 64],
+    mapping:     u8[64]                  = [0; 64],
+    books:       DetailVorbisBook[256]   = [DetailVorbisBook {}; 256],
+    floors:      DetailVorbisFloor[64]   = [DetailVorbisFloor {}; 64],
+    residues:    DetailVorbisResidue[64] = [DetailVorbisResidue {}; 64],
+    maps:        DetailVorbisMap[64]     = [DetailVorbisMap {}; 64],
 }
 
 // Vorbis assigns the lowest available prefix in entry order, even when
@@ -173,15 +176,20 @@ fn detail_vorbis_book(bits: DetailLsbReader&, book: DetailVorbisBook&, arena: i6
 }
 
 fn detail_vorbis_scalar(bits: DetailLsbReader&, book: DetailVorbisBook, tree: const i64[:]) -> i64 {
+    // Walk the code tree a bit at a time straight from the byte slice, with the position in a local.
     var node = book.root;
-    while true {
-        let edge = detail_lsb(bits, 1);
-        if bits.ended { break; }
+    var position = bits.position;
+    let limit = bits.bytes.len * 8;
+    while position < limit {
+        let edge = ((bits.bytes[position >> 3] >> ((position & 7) as u8)) & 1) as i64;
+        position += 1;
         let next = tree[node + edge];
-        if next < 0 { return -next - 1; }
-        if next == 0 { break; }
+        if next < 0 { bits.position = position; return -next - 1; }
+        if next == 0 { bits.position = position; return -1; }
         node = next;
     }
+    bits.position = position;
+    bits.ended = true;
     return -1;
 }
 

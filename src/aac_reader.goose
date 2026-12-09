@@ -20,6 +20,8 @@ struct DetailAacReader {
     tail:              f32[1024][2]   = [[0.0; 1024]; 2],
     long_window:       f32[1024][2]   = [[0.0; 1024]; 2],
     short_window:      f32[128][2]    = [[0.0; 128]; 2],
+    mdct_short:        i64            = 0,
+    mdct_long:         i64            = 0,
 }
 
 fn detail_aac_kaiser(ratio: f64, alpha: f64) -> f64 {
@@ -49,7 +51,7 @@ fn detail_aac_windows(sine: f32[:], kbd: f32[:], alpha: f64) {
     }
 }
 
-fn detail_aac_synthesize(reader: DetailAacReader&, c: i64, channel: const DetailAacChannel&) -> bool {
+fn detail_aac_synthesize(reader: DetailAacReader&, c: i64, channel: const DetailAacChannel&, arena: const i64[:]) -> bool {
     let sequence = channel.info.sequence;
     let shape = channel.info.shape;
     let previous_shape = reader.previous_shape[c];
@@ -60,7 +62,7 @@ fn detail_aac_synthesize(reader: DetailAacReader&, c: i64, channel: const Detail
         for w in 8 {
             var spectrum: f32[256] = [0.0; 256];
             spectrum[..128].move_from(channel.spectrum[w * 128..(w + 1) * 128]);
-            detail_inverse_mdct(spectrum, 256);
+            detail_inverse_mdct(spectrum, 256, arena, reader.mdct_short);
             let at = 448 + w * 128;
             let start_shape = if w == 0 { previous_shape } else { shape };
             for i in 128 {
@@ -71,7 +73,7 @@ fn detail_aac_synthesize(reader: DetailAacReader&, c: i64, channel: const Detail
         }
     } else {
         time[..1024].move_from(channel.spectrum[..]);
-        detail_inverse_mdct(time, 2048);
+        detail_inverse_mdct(time, 2048, arena, reader.mdct_long);
         for i in 2048 { time[i] /= 33554432.0; }
         if long {
             for i in 1024 { time[i] *= reader.long_window[previous_shape][i]; }
@@ -103,7 +105,7 @@ fn detail_aac_skip(bits: DetailBitReader&, size: i64) -> bool {
     return !bits.ended;
 }
 
-fn detail_aac_packet(packet: const u8[:], reader: DetailAacReader&) -> bool {
+fn detail_aac_packet(packet: const u8[:], reader: DetailAacReader&, arena: i64[>..]&) -> bool {
     var bits = DetailBitReader { packet, .. };
     let rate = reader.track.rate_index;
     let channels = reader.track.channels;
@@ -154,16 +156,20 @@ fn detail_aac_packet(packet: const u8[:], reader: DetailAacReader&) -> bool {
     if !reader.initialized {
         detail_aac_windows(reader.long_window[0][..], reader.long_window[1][..], 4.0);
         detail_aac_windows(reader.short_window[0][..], reader.short_window[1][..], 6.0);
+        reader.mdct_short = arena.len;
+        detail_mdct_tables(256, arena);
+        reader.mdct_long = arena.len;
+        detail_mdct_tables(2048, arena);
         reader.initialized = true;
     }
     for c in channels {
         detail_aac_apply_tns(blocks[c], rate);
-        if !detail_aac_synthesize(reader, c, blocks[c]) { return false; }
+        if !detail_aac_synthesize(reader, c, blocks[c], arena[..]) { return false; }
     }
     return true;
 }
 
-fn detail_read_aac(data: const u8[:], reader: DetailAacReader&, out: f32[:]) -> i64, Error {
+fn detail_read_aac(data: const u8[:], reader: DetailAacReader&, arena: i64[>..]&, out: f32[:]) -> i64, Error {
     let channels = reader.track.channels;
     if channels == 0 { return 0, detail_error(ErrorKind.InvalidM4a); }
     if out.len % channels != 0 { return 0, detail_error(ErrorKind.InvalidBuffer); }
@@ -175,7 +181,7 @@ fn detail_read_aac(data: const u8[:], reader: DetailAacReader&, out: f32[:]) -> 
             let at, end, error = detail_m4a_sample(data, reader.track);
             if !error.ok() { return written, error; }
             if at == end { return written, detail_error(ErrorKind.Truncated, at, "missing AAC samples"); }
-            if !detail_aac_packet(data[at..end], reader) { return written, detail_error(ErrorKind.InvalidM4a, at, "AAC frame"); }
+            if !detail_aac_packet(data[at..end], reader, arena) { return written, detail_error(ErrorKind.InvalidM4a, at, "AAC frame"); }
             reader.decoded = 1024;
             reader.position = clamp(reader.track.skip - next, 0, 1024);
             if reader.position == reader.decoded { continue; }
