@@ -138,6 +138,9 @@ fn synth_tone(tone: Tone, limits: Limits = Limits {}) -> Clip, Error {
     let duty_sweep = tone.duty_end > 0.0 && tone.duration > 0.0;
     let low_sweep = tone.lowpass > 0.0 && tone.lowpass_end > 0.0 && tone.duration > 0.0;
     let jump_ratio = pow(2.0, tone.jump_semitones / 12.0);
+    // Filter coefficients that do not sweep are the same for every sample.
+    let high_coefficient = if tone.highpass > 0.0 { 1.0 - exp(-TAU * tone.highpass / rate) } else { 0.0 };
+    let fixed_low_coefficient = if tone.lowpass > 0.0 && !low_sweep { 1.0 - exp(-TAU * tone.lowpass / rate) } else { 0.0 };
     for i in total {
         let seconds = i / rate;
         let progress = if tone.duration > 0.0 && seconds < tone.duration { seconds / tone.duration } else { 1.0 };
@@ -171,13 +174,16 @@ fn synth_tone(tone: Tone, limits: Limits = Limits {}) -> Clip, Error {
             phase = detail_wrap(phase + frequency / rate);
         }
         if tone.highpass > 0.0 {
-            let a = 1.0 - exp(-TAU * tone.highpass / rate);
-            high_state += a * (value - high_state);
+            high_state += high_coefficient * (value - high_state);
             value -= high_state;
         }
         if tone.lowpass > 0.0 {
-            let cutoff = if low_sweep { tone.lowpass * pow(tone.lowpass_end / tone.lowpass, progress) } else { tone.lowpass };
-            low_state += (1.0 - exp(-TAU * cutoff / rate)) * (value - low_state);
+            var coefficient = fixed_low_coefficient;
+            if low_sweep {
+                let cutoff = tone.lowpass * pow(tone.lowpass_end / tone.lowpass, progress);
+                coefficient = 1.0 - exp(-TAU * cutoff / rate);
+            }
+            low_state += coefficient * (value - low_state);
             value = low_state;
         }
         let level = detail_envelope(tone.envelope, tone.duration, seconds) * tone.volume;

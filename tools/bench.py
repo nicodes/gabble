@@ -46,7 +46,7 @@ DECODE_CASES = [
     ("ogg-vorbis", "bench.ogg", ["stb_vorbis", "symphonia"]),
     ("m4a-aac", "bench.m4a", ["symphonia"]),
 ]
-SYNTH_CASES = ["sine", "square", "saw", "triangle", "noise", "square-fx"]
+SYNTH_CASES = ["sine", "square", "saw", "triangle", "noise", "square-filter", "square-fx"]
 MIX_VOICES = [1, 8, 64]
 
 
