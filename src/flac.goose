@@ -53,16 +53,51 @@ fn detail_open_flac(bytes: const u8[:], reader: DetailFlacReader&) -> Error {
     return Error {};
 }
 
+// Byte-at-a-time CRC-8 (polynomial 7) and CRC-16 (polynomial 32773) lookup tables.
+const DETAIL_FLAC_CRC8: u8[256] = [
+    0, 7, 14, 9, 28, 27, 18, 21, 56, 63, 54, 49, 36, 35, 42, 45,
+    112, 119, 126, 121, 108, 107, 98, 101, 72, 79, 70, 65, 84, 83, 90, 93,
+    224, 231, 238, 233, 252, 251, 242, 245, 216, 223, 214, 209, 196, 195, 202, 205,
+    144, 151, 158, 153, 140, 139, 130, 133, 168, 175, 166, 161, 180, 179, 186, 189,
+    199, 192, 201, 206, 219, 220, 213, 210, 255, 248, 241, 246, 227, 228, 237, 234,
+    183, 176, 185, 190, 171, 172, 165, 162, 143, 136, 129, 134, 147, 148, 157, 154,
+    39, 32, 41, 46, 59, 60, 53, 50, 31, 24, 17, 22, 3, 4, 13, 10,
+    87, 80, 89, 94, 75, 76, 69, 66, 111, 104, 97, 102, 115, 116, 125, 122,
+    137, 142, 135, 128, 149, 146, 155, 156, 177, 182, 191, 184, 173, 170, 163, 164,
+    249, 254, 247, 240, 229, 226, 235, 236, 193, 198, 207, 200, 221, 218, 211, 212,
+    105, 110, 103, 96, 117, 114, 123, 124, 81, 86, 95, 88, 77, 74, 67, 68,
+    25, 30, 23, 16, 5, 2, 11, 12, 33, 38, 47, 40, 61, 58, 51, 52,
+    78, 73, 64, 71, 82, 85, 92, 91, 118, 113, 120, 127, 106, 109, 100, 99,
+    62, 57, 48, 55, 34, 37, 44, 43, 6, 1, 8, 15, 26, 29, 20, 19,
+    174, 169, 160, 167, 178, 181, 188, 187, 150, 145, 152, 159, 138, 141, 132, 131,
+    222, 217, 208, 215, 194, 197, 204, 203, 230, 225, 232, 239, 250, 253, 244, 243,
+];
+
+const DETAIL_FLAC_CRC16: u16[256] = [
+    0, 32773, 32783, 10, 32795, 30, 20, 32785, 32819, 54, 60, 32825, 40, 32813, 32807, 34,
+    32867, 102, 108, 32873, 120, 32893, 32887, 114, 80, 32853, 32863, 90, 32843, 78, 68, 32833,
+    32963, 198, 204, 32969, 216, 32989, 32983, 210, 240, 33013, 33023, 250, 33003, 238, 228, 32993,
+    160, 32933, 32943, 170, 32955, 190, 180, 32945, 32915, 150, 156, 32921, 136, 32909, 32903, 130,
+    33155, 390, 396, 33161, 408, 33181, 33175, 402, 432, 33205, 33215, 442, 33195, 430, 420, 33185,
+    480, 33253, 33263, 490, 33275, 510, 500, 33265, 33235, 470, 476, 33241, 456, 33229, 33223, 450,
+    320, 33093, 33103, 330, 33115, 350, 340, 33105, 33139, 374, 380, 33145, 360, 33133, 33127, 354,
+    33059, 294, 300, 33065, 312, 33085, 33079, 306, 272, 33045, 33055, 282, 33035, 270, 260, 33025,
+    33539, 774, 780, 33545, 792, 33565, 33559, 786, 816, 33589, 33599, 826, 33579, 814, 804, 33569,
+    864, 33637, 33647, 874, 33659, 894, 884, 33649, 33619, 854, 860, 33625, 840, 33613, 33607, 834,
+    960, 33733, 33743, 970, 33755, 990, 980, 33745, 33779, 1014, 1020, 33785, 1000, 33773, 33767, 994,
+    33699, 934, 940, 33705, 952, 33725, 33719, 946, 912, 33685, 33695, 922, 33675, 910, 900, 33665,
+    640, 33413, 33423, 650, 33435, 670, 660, 33425, 33459, 694, 700, 33465, 680, 33453, 33447, 674,
+    33507, 742, 748, 33513, 760, 33533, 33527, 754, 720, 33493, 33503, 730, 33483, 718, 708, 33473,
+    33347, 582, 588, 33353, 600, 33373, 33367, 594, 624, 33397, 33407, 634, 33387, 622, 612, 33377,
+    544, 33317, 33327, 554, 33339, 574, 564, 33329, 33299, 534, 540, 33305, 520, 33293, 33287, 514,
+];
+
 fn detail_flac_crc(bytes: const u8[:], width: i32, polynomial: i32) -> i32 {
     var crc: i32 = 0;
-    let high: i32 = 1 << (width - 1);
-    let mask: i32 = (1 << width) - 1;
-    for byte in bytes {
-        crc ^= (byte as i32) << (width - 8);
-        for _ in 8 {
-            let feedback = if (crc & high) != 0 { polynomial } else { 0 };
-            crc = ((crc << 1) ^ feedback) & mask;
-        }
+    if width == 8 {
+        for byte in bytes { crc = DETAIL_FLAC_CRC8[(crc ^ byte) & 255]; }
+    } else {
+        for byte in bytes { crc = ((crc << 8) & 65535) ^ (DETAIL_FLAC_CRC16[((crc >> 8) ^ byte) & 255]); }
     }
     return crc;
 }
@@ -149,14 +184,38 @@ fn detail_flac_residual(bits: DetailBitReader&, samples: i64[:], order: i32) -> 
                 written += 1;
             }
         } else {
+            // Keep the bit position in a local and decode from one 64-bit window; the last bytes of the input and
+            // oversized codes go through the bit reader, which tracks the exact end of data.
+            var position = bits.byte * 8 + bits.bit;
+            let length = bits.bytes.len;
             while written < end {
+                let at = position >> 3;
+                if at + 8 <= length {
+                    let window = detail_be64(bits.bytes, at) << ((position & 7) as u64);
+                    let zeros = clz(window);
+                    if window != 0 && zeros + 1 + parameter <= 57 {
+                        let shifted = window << ((zeros + 1) as u64);
+                        let low = if parameter == 0 { 0 } else { (shifted >> ((64 - parameter) as u64)) as i64 };
+                        let folded = (zeros << parameter) | low;
+                        if folded > 4294967294 { return false; }
+                        position += zeros + 1 + parameter;
+                        samples[written] = (folded >> 1) ^ -(folded & 1);
+                        written += 1;
+                        continue;
+                    }
+                }
+                bits.byte = at;
+                bits.bit = (position & 7) as i32;
                 let high = detail_unary(bits, 4294967294 >> parameter);
                 if high < 0 { return false; }
                 let folded = (high << parameter) | detail_bits(bits, parameter);
                 if folded > 4294967294 { return false; }
                 samples[written] = (folded >> 1) ^ -(folded & 1);
                 written += 1;
+                position = bits.byte * 8 + bits.bit;
             }
+            bits.byte = position >> 3;
+            bits.bit = (position & 7) as i32;
         }
         if bits.ended { return false; }
     }
@@ -183,9 +242,13 @@ fn detail_flac_predict(bits: DetailBitReader&, samples: i64[:], kind: i32, width
     }
     if !detail_flac_residual(bits, samples, order) { return false; }
     let bound = (1 as i64) << (width - 1);
+    // Reverse the taps so both operands walk forward through the window of previous samples.
+    var taps: i64[32] = [0; 32];
+    for j in order { taps[j] = coefficients[order - 1 - j]; }
     for i in (order as i64)..samples.len {
+        let window = samples[i - order..i];
         var sum: i64 = 0;
-        for j in order { sum += coefficients[j] * samples[i - 1 - j]; }
+        for j in order { sum += taps[j] * window[j]; }
         let value = samples[i] + (sum >> shift);
         if value < -bound || value >= bound { return false; }
         samples[i] = value;
@@ -286,6 +349,7 @@ fn detail_read_flac(bytes: const u8[:], reader: DetailFlacReader&, samples: i64[
     if channels == 0 { return 0, detail_error(ErrorKind.InvalidFlac); }
     if out.len % channels != 0 { return 0, detail_error(ErrorKind.InvalidBuffer); }
     let scale = ((1 as i64) << (reader.metadata.bits_per_sample - 1)) as f64;
+    let inverse = 1.0 / scale;  // scale is a power of two, so this is exact
     let capacity = out.len / channels;
     var written: i64 = 0;
     while written < capacity {
@@ -300,10 +364,12 @@ fn detail_read_flac(bytes: const u8[:], reader: DetailFlacReader&, samples: i64[
             if !error.ok() { return written, error; }
         }
         let count = min(capacity - written, reader.block_frames - reader.position);
-        for f in count {
-            for c in channels {
-                let sample = samples[c * reader.block_frames + reader.position + f] as f64;
-                out[(written + f) * channels + c] = (sample / scale) as f32;
+        for c in channels {
+            let column = samples[c * reader.block_frames + reader.position..][..count];
+            var at = written * channels + c;
+            for f in count {
+                out[at] = (column[f] * inverse) as f32;
+                at += channels;
             }
         }
         reader.position += count;
