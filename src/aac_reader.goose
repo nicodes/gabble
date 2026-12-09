@@ -1,4 +1,5 @@
 import .aac;
+import .bits;
 import .format;
 import .m4a;
 import .transform;
@@ -22,6 +23,7 @@ struct DetailAacReader {
     short_window:      f32[128][2]    = [[0.0; 128]; 2],
     mdct_short:        i64            = 0,
     mdct_long:         i64            = 0,
+    tables:            i64[24]        = [0; 24],
 }
 
 fn detail_aac_kaiser(ratio: f64, alpha: f64) -> f64 {
@@ -82,16 +84,26 @@ fn detail_aac_synthesize(reader: DetailAacReader&, c: i64, channel: const Detail
             for i in 128 { time[448 + i] *= reader.short_window[previous_shape][i]; }
         }
     }
-    for i in 1024 {
-        let previous = if long { reader.tail[c][i] * reader.long_window[previous_shape][1023 - i] }
-            else if i < 448 { reader.tail[c][i] }
-            else if i < 576 { reader.tail[c][i] * reader.short_window[previous_shape][575 - i] }
-            else { 0.0 };
-        let sample = previous + time[i];
-        if !is_finite(sample) { return false; }
-        reader.output[i * reader.track.channels + c] = clamp(sample, -1.0, 1.0);
-        reader.tail[c][i] = time[i + 1024];
+    // The previous block's tail, windowed, as its own array so every loop below is straight-line.
+    var previous: f32[1024] = [0.0; 1024];
+    let tail = reader.tail[c][..];
+    if long {
+        let window = reader.long_window[previous_shape][..];
+        for i in 1024 { previous[i] = tail[i] * window[1023 - i]; }
+    } else {
+        previous[..448].move_from(tail[..448]);
+        let window = reader.short_window[previous_shape][..];
+        for i in 128 { previous[448 + i] = tail[448 + i] * window[127 - i]; }
     }
+    var finite = true;
+    let channels = reader.track.channels;
+    for i in 1024 {
+        let sample = previous[i] + time[i];
+        finite = finite && (sample - sample == 0.0);
+        reader.output[i * channels + c] = clamp(sample, -1.0, 1.0);
+    }
+    if !finite { return false; }
+    reader.tail[c][..].move_from(time[1024..2048]);
     reader.previous_shape[c] = shape;
     reader.previous_sequence[c] = sequence;
     return true;
@@ -106,6 +118,16 @@ fn detail_aac_skip(bits: DetailBitReader&, size: i64) -> bool {
 }
 
 fn detail_aac_packet(packet: const u8[:], reader: DetailAacReader&, arena: i64[>..]&) -> bool {
+    if !reader.initialized {
+        detail_aac_windows(reader.long_window[0][..], reader.long_window[1][..], 4.0);
+        detail_aac_windows(reader.short_window[0][..], reader.short_window[1][..], 6.0);
+        reader.mdct_short = arena.len;
+        detail_mdct_tables(256, arena);
+        reader.mdct_long = arena.len;
+        detail_mdct_tables(2048, arena);
+        detail_aac_tables(arena, reader.tables[..]);
+        reader.initialized = true;
+    }
     var bits = DetailBitReader { packet, .. };
     let rate = reader.track.rate_index;
     let channels = reader.track.channels;
@@ -116,7 +138,7 @@ fn detail_aac_packet(packet: const u8[:], reader: DetailAacReader&, arena: i64[>
         if element == 7 { break; }
         let tag = detail_bits(bits, 4);
         if element == 0 || element == 3 {
-            if decoded == channels || !detail_aac_channel(bits, blocks[decoded], false, rate, reader.noise) { return false; }
+            if decoded == channels || !detail_aac_channel(bits, blocks[decoded], false, rate, reader.noise, arena[..], reader.tables[..]) { return false; }
             decoded += 1;
         } else if element == 1 {
             if decoded != 0 || channels != 2 { return false; }
@@ -131,8 +153,8 @@ fn detail_aac_packet(packet: const u8[:], reader: DetailAacReader&, arena: i64[>
                     masks[i] = mask == 2 || (mask == 1 && detail_bits(bits, 1) != 0);
                 }
             }
-            if !detail_aac_channel(bits, blocks[0], shared, rate, reader.noise) ||
-                !detail_aac_channel(bits, blocks[1], shared, rate, reader.noise) { return false; }
+            if !detail_aac_channel(bits, blocks[0], shared, rate, reader.noise, arena[..], reader.tables[..]) ||
+                !detail_aac_channel(bits, blocks[1], shared, rate, reader.noise, arena[..], reader.tables[..]) { return false; }
             if shared { detail_aac_stereo(blocks[0], blocks[1], masks, rate); }
             decoded = 2;
         } else if element == 4 {
@@ -153,15 +175,6 @@ fn detail_aac_packet(packet: const u8[:], reader: DetailAacReader&, arena: i64[>
         }
     }
     if decoded != channels || bits.ended { return false; }
-    if !reader.initialized {
-        detail_aac_windows(reader.long_window[0][..], reader.long_window[1][..], 4.0);
-        detail_aac_windows(reader.short_window[0][..], reader.short_window[1][..], 6.0);
-        reader.mdct_short = arena.len;
-        detail_mdct_tables(256, arena);
-        reader.mdct_long = arena.len;
-        detail_mdct_tables(2048, arena);
-        reader.initialized = true;
-    }
     for c in channels {
         detail_aac_apply_tns(blocks[c], rate);
         if !detail_aac_synthesize(reader, c, blocks[c], arena[..]) { return false; }
