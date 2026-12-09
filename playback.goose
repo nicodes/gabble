@@ -1,8 +1,8 @@
-import .riffle;
+import .gabble;
 import audio;
 import std;
 
-namespace riffle;
+namespace gabble;
 
 fn detail_create_sound(clip: const Clip&, error: Error) -> audio::Sound, Error {
     if !error.ok() { return audio::Sound { id: 0 }, error; }

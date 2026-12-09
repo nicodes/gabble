@@ -39,7 +39,7 @@ run = [
 description = "Check Goose source formatting and package entry points"
 run = [
     "goose format --check .",
-    "goose check --offline riffle.goose",
+    "goose check --offline gabble.goose",
     "goose check --offline playback.goose",
     "goose check --offline synth.goose",
 ]

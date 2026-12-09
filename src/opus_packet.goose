@@ -1,6 +1,6 @@
 import std;
 
-namespace riffle;
+namespace gabble;
 
 struct DetailOpusPacket {
     configuration: i64     = 0,

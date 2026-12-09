@@ -1,4 +1,4 @@
-namespace riffle;
+namespace gabble;
 
 // ISO/IEC 14496-3 Annex 4 Huffman and scalefactor-band values.
 // Numeric data verified against github.com/arabian9ts/aac-go v0.1.0.

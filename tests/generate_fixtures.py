@@ -69,7 +69,7 @@ def main():
             )
     if options.mp3:
         subprocess.run(
-            ["lame", "--silent", "-b", "64", "--tt", "Riffle test", str(cue_path),
+            ["lame", "--silent", "-b", "64", "--tt", "Gabble test", str(cue_path),
              str(FIXTURES / "reference-cue.mp3")],
             check=True,
         )

@@ -3,7 +3,7 @@ import .bits;
 import math;
 import std;
 
-namespace riffle;
+namespace gabble;
 
 struct DetailAacInfo {
     sequence:    i64    = 0,

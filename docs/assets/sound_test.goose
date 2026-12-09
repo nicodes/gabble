@@ -1,10 +1,10 @@
-import riffle from "nicodes/riffle@v0.3.0";
-import riffle.synth;
-import riffle.playback;
+import gabble from "nicodes/gabble@v0.4.0";
+import gabble.synth;
+import gabble.playback;
 import audio;
 
-fn blip() -> riffle::Clip, riffle::Error {
-    return riffle::synth_tone(riffle::Tone { wave: riffle::Wave.Triangle, frequency: 880.0, duration: 0.05, .. });
+fn blip() -> gabble::Clip, gabble::Error {
+    return gabble::synth_tone(gabble::Tone { wave: gabble::Wave.Triangle, frequency: 880.0, duration: 0.05, .. });
 }
 
 fn peak(samples: const f32[:]) -> f32 {
@@ -24,7 +24,7 @@ fn main() {
     // The mixer runs offline: no device, exact frame counts.
     assert(audio::open_offline(44100));
     defer audio::close();
-    let sound, err = riffle::sound_from_clip(first);
+    let sound, err = gabble::sound_from_clip(first);
     assert(err.ok());
     let voice = audio::play(sound);
     assert(audio::playing(voice));
@@ -34,7 +34,7 @@ fn main() {
     assert(!audio::playing(voice));                // the 50 ms voice finished within the second
 
     // Errors are values you can assert on.
-    let _, bad = riffle::synth_tone(riffle::Tone { frequency: 0.0, .. });
-    assert(bad.kind == riffle::ErrorKind.InvalidTone);
+    let _, bad = gabble::synth_tone(gabble::Tone { frequency: 0.0, .. });
+    assert(bad.kind == gabble::ErrorKind.InvalidTone);
     print("ok");
 }

@@ -1,6 +1,6 @@
 import std;
 
-namespace riffle;
+namespace gabble;
 
 struct DetailBitReader {
     bytes: const u8[:] = [],

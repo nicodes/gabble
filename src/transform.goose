@@ -1,6 +1,6 @@
 import math;
 
-namespace riffle;
+namespace gabble;
 
 // Zero-padded, phase-shifted FFT evaluates the DCT-IV used by the IMDCT.
 fn detail_inverse_mdct(spectrum: f32[:], size: i64) {

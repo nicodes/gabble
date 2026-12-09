@@ -1,4 +1,4 @@
-namespace riffle;
+namespace gabble;
 
 import .src.wav;
 import .src.clip;

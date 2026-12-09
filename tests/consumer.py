@@ -23,18 +23,18 @@ def run_goose(source, *arguments, cwd, env):
 def stage_consumer(source, directory):
     target = directory / source.name
     text = source.read_text(encoding="utf-8")
-    target.write_text(text.replace('import riffle from "..";', 'import riffle from "../riffle";'), encoding="utf-8")
+    target.write_text(text.replace('import gabble from "..";', 'import gabble from "../gabble";'), encoding="utf-8")
     return target
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="riffle-consumer-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="gabble-consumer-") as scratch:
         stage = Path(scratch)
-        package = stage / "riffle"
+        package = stage / "gabble"
         consumer = stage / "consumer"
         package.mkdir()
         consumer.mkdir()
-        for source in ("riffle.goose", "playback.goose", "synth.goose"):
+        for source in ("gabble.goose", "playback.goose", "synth.goose"):
             shutil.copyfile(ROOT / source, package / source)
         shutil.copytree(ROOT / "src", package / "src")
         shutil.copytree(FIXTURE.parent, consumer / "fixtures")
@@ -60,7 +60,7 @@ def main():
         print(run_goose(playback, input_path, cwd=consumer, env=env), end="")
         synth = stage_consumer(ROOT / "tests" / "synth.goose", consumer)
         print(run_goose(synth, cwd=consumer, env=env), end="")
-        print("Independent Riffle consumer checks passed")
+        print("Independent Gabble consumer checks passed")
 
 
 if __name__ == "__main__":

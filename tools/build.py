@@ -18,13 +18,13 @@ def build(source, output):
 
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="riffle-build-", dir=ARTIFACTS) as scratch:
+    with tempfile.TemporaryDirectory(prefix="gabble-build-", dir=ARTIFACTS) as scratch:
         stage = Path(scratch)
-        inspect = stage / f"riffle-inspect{EXE}"
-        play = stage / f"riffle-play{EXE}"
+        inspect = stage / f"gabble-inspect{EXE}"
+        play = stage / f"gabble-play{EXE}"
         build("examples/inspect.goose", inspect)
         build("examples/play.goose", play)
-        synth = stage / f"riffle-synth{EXE}"
+        synth = stage / f"gabble-synth{EXE}"
         build("examples/synth.goose", synth)
 
         rendered = stage / "round-trip.wav"
@@ -51,7 +51,7 @@ def main():
         inspect.replace(OUTPUT / inspect.name)
         play.replace(OUTPUT / play.name)
         synth.replace(OUTPUT / synth.name)
-    print(f"Built and verified Riffle examples in {OUTPUT}")
+    print(f"Built and verified Gabble examples in {OUTPUT}")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@ import .celt_tables;
 import .opus_range;
 import std;
 
-namespace riffle;
+namespace gabble;
 
 struct DetailCeltFrame {
     lm:           i64      = 0,
