@@ -1,0 +1,15 @@
+[package]
+name = "gabble-bench-reference"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+symphonia = { version = "0.5", features = ["all"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+
+[workspace]
