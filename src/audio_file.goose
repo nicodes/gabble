@@ -116,6 +116,20 @@ fn decode_audio(bytes: const u8[:], limits: Limits = Limits {}) -> Clip, Error {
     if metadata.frame_count > limits.max_frames { return Clip {}, detail_error(ErrorKind.TooLarge); }
 
     var clip = Clip { metadata.sample_rate, metadata.channels, .. };
+    // A known length is filled in place, with no intermediate buffer or regrowth; whatever is left after it (or all of
+    // the data, when the length is unknown) goes through the bounded scratch loop below, which also detects excess data.
+    let known = metadata.frame_count * metadata.channels;
+    if metadata.frame_count > 0 {
+        clip.samples.resize(known, 0.0);
+        var filled: i64 = 0;
+        while filled < known {
+            let count, read_error = reader.read_frames(clip.samples[filled..known]);
+            if !read_error.ok() { return Clip {}, read_error; }
+            if count == 0 { break; }
+            filled += count * metadata.channels;
+        }
+        clip.samples.resize(filled, 0.0);
+    }
     var scratch: f32[>..] = [];
     scratch.resize(4096 * metadata.channels, 0.0);
     while true {
