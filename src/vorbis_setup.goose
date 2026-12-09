@@ -1,4 +1,5 @@
 import .ogg;
+import binary;
 import math;
 import std;
 
@@ -15,6 +16,9 @@ struct DetailVorbisBook {
     minimum:       f64  = 0.0,
     step:          f64  = 0.0,
     sequence:      bool = false,
+    table:         i64  = 0,
+    table_bits:    i64  = 0,
+    values:        i64  = 0,
 }
 
 struct DetailVorbisFloor {
@@ -117,6 +121,44 @@ fn detail_vorbis_power_within(base: i64, exponent: i64, max_value: i64) -> bool 
     return true;
 }
 
+// A table over the next up to 10 stream bits (first bit lowest) that resolves a code in one lookup: entry `symbol << 8 | length`
+// for codes that fit, 0 for longer or unassigned ones, which take the tree walk.
+fn detail_vorbis_table(book: DetailVorbisBook&, arena: i64[>..]&, longest: i64) {
+    let bits = min(longest, 10);
+    if bits == 0 { return; }
+    book.table = arena.len;
+    book.table_bits = bits;
+    for index in (1 as i64) << bits { arena.push(0); }
+    for index in (1 as i64) << bits {
+        var node = book.root;
+        for k in bits {
+            let next = arena[node + ((index >> k) & 1)];
+            if next < 0 { arena[book.table + index] = ((-next - 1) << 8) | (k + 1); break; }
+            if next == 0 { break; }
+            node = next;
+        }
+    }
+}
+
+// Expand the lookup into one f64 per entry and dimension, `value * step + minimum`, so a vector read is a table load
+// instead of a division chain; very large books keep the on-the-fly path.
+fn detail_vorbis_expand(book: DetailVorbisBook&, arena: i64[>..]&, entries: i64) {
+    if entries * book.dimensions > 262144 { return; }
+    book.values = arena.len;
+    for entry in entries {
+        var rank = entry;
+        for d in book.dimensions {
+            var index = entry * book.dimensions + d;
+            if book.lookup == 1 {
+                let quotient = rank / book.lookup_values;
+                index = rank - quotient * book.lookup_values;
+                rank = quotient;
+            }
+            arena.push(binary::bits_of_f64(arena[book.base + index] * book.step + book.minimum) as! i64);
+        }
+    }
+}
+
 fn detail_vorbis_book(bits: DetailLsbReader&, book: DetailVorbisBook&, arena: i64[>..]&) -> bool {
     if detail_lsb(bits, 24) != 5653314 { return false; }
     let dimensions = detail_lsb(bits, 16);
@@ -128,6 +170,7 @@ fn detail_vorbis_book(bits: DetailLsbReader&, book: DetailVorbisBook&, arena: i6
     arena.push(0);
     var available: i64[33] = [0; 33];
     var first = true;
+    var longest: i64 = 0;
     if detail_lsb(bits, 1) != 0 {
         var length = detail_lsb(bits, 5) + 1;
         var entry: i64 = 0;
@@ -138,6 +181,7 @@ fn detail_vorbis_book(bits: DetailLsbReader&, book: DetailVorbisBook&, arena: i6
             for i in entry..entry + count {
                 if !detail_vorbis_code(length, i, available, first, arena, book.root) { return false; }
                 first = false;
+                longest = max(longest, length);
             }
             entry += count;
             length += 1;
@@ -152,8 +196,10 @@ fn detail_vorbis_book(bits: DetailLsbReader&, book: DetailVorbisBook&, arena: i6
             let length = detail_lsb(bits, 5) + 1;
             if bits.ended || !detail_vorbis_code(length, i, available, first, arena, book.root) { return false; }
             first = false;
+            longest = max(longest, length);
         }
     }
+    detail_vorbis_table(book, arena, longest);
     book.lookup = detail_lsb(bits, 4);
     if book.lookup == 0 { return !bits.ended; }
     if book.lookup > 2 { return false; }
@@ -172,14 +218,29 @@ fn detail_vorbis_book(bits: DetailLsbReader&, book: DetailVorbisBook&, arena: i6
     book.lookup_values = count;
     book.base = arena.len;
     for _ in count { arena.push(detail_lsb(bits, width)); }
-    return !bits.ended;
+    if bits.ended { return false; }
+    detail_vorbis_expand(book, arena, entries);
+    return true;
 }
 
 fn detail_vorbis_scalar(bits: DetailLsbReader&, book: DetailVorbisBook, tree: const i64[:]) -> i64 {
-    // Walk the code tree a bit at a time straight from the byte slice, with the position in a local.
-    var node = book.root;
     var position = bits.position;
     let limit = bits.bytes.len * 8;
+    let at = position >> 3;
+    if book.table_bits > 0 && at + 8 <= bits.bytes.len {
+        // One table load for any code of up to 10 bits.
+        let w = bits.bytes[at..at + 8];
+        let word = (w[1] as u64 << 8) | w[0] | (w[2] as u64 << 16) | (w[3] as u64 << 24) | (w[4] as u64 << 32) |
+            (w[5] as u64 << 40) | (w[6] as u64 << 48) | (w[7] as u64 << 56);
+        let index = ((word >> ((position & 7) as u64)) & ((1 << (book.table_bits as u64)) - 1)) as i64;
+        let entry = tree[book.table + index];
+        if entry > 0 {
+            bits.position = position + (entry & 255);
+            return entry >> 8;
+        }
+    }
+    // Walk the code tree a bit at a time straight from the byte slice, with the position in a local.
+    var node = book.root;
     while position < limit {
         let edge = ((bits.bytes[position >> 3] >> ((position & 7) as u8)) & 1) as i64;
         position += 1;

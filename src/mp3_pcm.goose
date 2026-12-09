@@ -277,23 +277,29 @@ fn detail_mp3_synth(state: DetailMp3Dsp&, channels: i32, spectra: f32[576][:], o
                 history[origin + 64 + c] = spectra[source][time + 1 + 18 * (1 + i)];
                 history[origin - 64 + 2 + c] = spectra[source][time + 18 * (1 + i)];
             }
+            // The four lanes (two time slots by two channels) sit side by side in the history, so each tap is one
+            // short vector operation.
+            var a: f32[4] = [0.0; 4];
+            var b: f32[4] = [0.0; 4];
+            for k in 8 {
+                let first:  f32 = DETAIL_MP3_SYNTHESIS_WINDOW[row][k * 2];
+                let second: f32 = DETAIL_MP3_SYNTHESIS_WINDOW[row][k * 2 + 1];
+                let sign:   f32 = if k % 2 == 0 { 1.0 } else { -1.0 };
+                let near_at = origin - k * 64;
+                let far_at = origin - (15 - k) * 64;
+                for lane in 4 {
+                    let near = history[near_at + lane];
+                    let far = history[far_at + lane];
+                    b[lane] += near * second + far * first;
+                    a[lane] += sign * (near * first - far * second);
+                }
+            }
             for lane in 4 {
                 let c = lane % 2;
                 if c >= channels { continue; }
-                var a: f64 = 0.0;
-                var b: f64 = 0.0;
-                for k in 8 {
-                    let near = history[origin - k * 64 + lane];
-                    let far = history[origin - (15 - k) * 64 + lane];
-                    let first = DETAIL_MP3_SYNTHESIS_WINDOW[row][k * 2];
-                    let second = DETAIL_MP3_SYNTHESIS_WINDOW[row][k * 2 + 1];
-                    b += near * second + far * first;
-                    let delta = near * first - far * second;
-                    a += if k % 2 == 0 { delta } else { -delta };
-                }
                 let offset = target + (lane / 2) * 32 * channels + c;
-                out[offset + (15 - i) * channels] = clamp(a / 32768.0, -1.0, 1.0) as f32;
-                out[offset + (17 + i) * channels] = clamp(b / 32768.0, -1.0, 1.0) as f32;
+                out[offset + (15 - i) * channels] = clamp(a[lane] / 32768.0, -1.0, 1.0);
+                out[offset + (17 + i) * channels] = clamp(b[lane] / 32768.0, -1.0, 1.0);
             }
         }
     }

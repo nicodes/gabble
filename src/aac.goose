@@ -55,7 +55,18 @@ fn detail_aac_offsets(info: DetailAacInfo, rate_index: i64) -> const i16[:] {
     return DETAIL_AAC_LONG_OFFSETS[rate_index][..];
 }
 
-fn detail_aac_symbol(bits: DetailBitReader&, book: i64) -> i64 {
+fn detail_aac_symbol(bits: DetailBitReader&, book: i64, arena: const i64[:], table: i64) -> i64 {
+    // Ten bits resolve most codes in one table load; longer codes and the end of the input take the tree walk.
+    if bits.byte + 8 <= bits.bytes.len {
+        let window = detail_be64(bits.bytes, bits.byte) << (bits.bit as u64);
+        let entry = arena[table + ((window >> 54) as i64)];
+        if entry > 0 {
+            let total = bits.bit + ((entry & 255) as i32);
+            bits.byte += total >> 3;
+            bits.bit = total & 7;
+            return entry >> 8;
+        }
+    }
     // Walk the code tree straight from the byte slice with the bit position in a local.
     var node: i64 = DETAIL_AAC_HUFFMAN_ROOTS[book];
     var position = bits.byte * 8 + bits.bit;
@@ -75,7 +86,44 @@ fn detail_aac_symbol(bits: DetailBitReader&, book: i64) -> i64 {
     return result;
 }
 
-fn detail_aac_sections(bits: DetailBitReader&, channel: DetailAacChannel&, gain: i64) -> bool {
+// Fill the lookup tables for the codebooks into the arena: tables[book] is a 1024-entry table over the next ten bits
+// (entry symbol << 8 | length, 0 when the code is longer), tables[12 + book] the quantized values of every symbol of a
+// spectral codebook packed four to an entry, each as value + 16 in a byte.
+fn detail_aac_tables(arena: i64[>..]&, tables: i64[:]) {
+    for book in 12 {
+        tables[book] = arena.len;
+        for index in 1024 { arena.push(0); }
+        for index in 1024 {
+            var node: i64 = DETAIL_AAC_HUFFMAN_ROOTS[book];
+            for k in 10 {
+                let value = DETAIL_AAC_HUFFMAN_TREE[node + ((index >> (9 - k)) & 1)] as i64;
+                if value == 0 { break; }
+                if value < 0 { arena[tables[book] + index] = ((-value - 1) << 8) | (k + 1); break; }
+                node = value;
+            }
+        }
+    }
+    for book in 1..12 {
+        let signed = book <= 2 || book == 5 || book == 6;
+        let count = if book <= 4 { 4 } else { 2 };
+        let radix: i64 = if book <= 4 { 3 } else if book <= 6 { 9 } else if book <= 8 { 8 } else if book <= 10 { 13 } else { 17 };
+        let shift: i64 = if book <= 2 { 1 } else if signed { 4 } else { 0 };
+        tables[12 + book] = arena.len;
+        var symbols: i64 = 1;
+        for _ in count { symbols *= radix; }
+        for symbol in symbols {
+            var index = symbol;
+            var packed: i64 = 0;
+            for i in count {
+                packed |= (index % radix - shift + 16) << (8 * i);
+                index /= radix;
+            }
+            arena.push(packed);
+        }
+    }
+}
+
+fn detail_aac_sections(bits: DetailBitReader&, channel: DetailAacChannel&, gain: i64, arena: const i64[:], tables: const i64[:]) -> bool {
     let info = channel.info;
     let size: i32 = if info.windows == 8 { 3 } else { 5 };
     let escape = (1 << size) - 1;
@@ -110,7 +158,7 @@ fn detail_aac_sections(bits: DetailBitReader&, channel: DetailAacChannel&, gain:
             channel.scales[band] = clamp(noise, -100, 155);
             continue;
         }
-        let symbol = detail_aac_symbol(bits, 0);
+        let symbol = detail_aac_symbol(bits, 0, arena, tables[0]);
         if symbol < 0 { return false; }
         let delta = symbol - 60;
         if book == 13 {
@@ -167,23 +215,29 @@ fn detail_aac_tns(bits: DetailBitReader&, channel: DetailAacChannel&) -> bool {
     return !bits.ended;
 }
 
-fn detail_aac_tuple(bits: DetailBitReader&, book: i64, out: i64[:]) -> bool {
-    var index = detail_aac_symbol(bits, book);
+fn detail_aac_tuple(bits: DetailBitReader&, book: i64, out: i64[:], arena: const i64[:], tables: const i64[:]) -> bool {
+    let index = detail_aac_symbol(bits, book, arena, tables[book]);
     if index < 0 { return false; }
     let signed = book <= 2 || book == 5 || book == 6;
-    let radix = if book <= 4 { 3 } else if book <= 6 { 9 } else if book <= 8 { 8 } else if book <= 10 { 13 } else { 17 };
-    let shift = if book <= 2 { 1 } else if signed { 4 } else { 0 };
-    for i in out.len {
-        out[out.len - i - 1] = index % radix - shift;
-        index /= radix;
-    }
+    let packed = arena[tables[12 + book] + index];
+    let count = out.len;
+    for i in count { out[i] = ((packed >> (8 * (count - 1 - i))) & 255) - 16; }
     if !signed {
-        for i in out.len {
-            if out[i] != 0 && detail_bits(bits, 1) != 0 { out[i] = -out[i]; }
+        // One sign bit for every nonzero value, read together, first value in the top bit.
+        var nonzero: i32 = 0;
+        for i in count { if out[i] != 0 { nonzero += 1; } }
+        if nonzero > 0 {
+            let signs = detail_bits(bits, nonzero);
+            var left = nonzero;
+            for i in count {
+                if out[i] == 0 { continue; }
+                left -= 1;
+                if ((signs >> left) & 1) != 0 { out[i] = -out[i]; }
+            }
         }
     }
     if book == 11 {
-        for i in out.len {
+        for i in count {
             if abs(out[i]) != 16 { continue; }
             var width: i32 = 4;
             while detail_bits(bits, 1) != 0 {
@@ -210,10 +264,10 @@ fn detail_aac_noise(dest: f32[:], gain: f64, state: u32&) {
     for i in dest.len { dest[i] = (dest[i] * scale) as f32; }
 }
 
-fn detail_aac_channel(bits: DetailBitReader&, channel: DetailAacChannel&, shared: bool, rate_index: i64, rng: u32&) -> bool {
+fn detail_aac_channel(bits: DetailBitReader&, channel: DetailAacChannel&, shared: bool, rate_index: i64, rng: u32&, arena: const i64[:], tables: const i64[:]) -> bool {
     let gain = detail_bits(bits, 8);
     if !shared && !detail_aac_info(bits, rate_index, channel.info) { return false; }
-    if !detail_aac_sections(bits, channel, gain) { return false; }
+    if !detail_aac_sections(bits, channel, gain, arena, tables) { return false; }
     let info = channel.info;
     let offsets = detail_aac_offsets(info, rate_index);
     var pulses:     i64    = 0;
@@ -255,22 +309,21 @@ fn detail_aac_channel(bits: DetailBitReader&, channel: DetailAacChannel&, shared
             }
             let count = if book <= 4 { 4 } else { 2 };
             if size % count != 0 { return false; }
-            let gain = pow(2.0, (scale - 100) / 4.0);
-            var pow43: f64[16] = [0.0; 16];
-            for i in 16 { pow43[i] = pow(i as f64, 4.0 / 3.0); }
+            let gain = DETAIL_AAC_GAIN[scale];
             for w in windows {
                 let start = base + w * width + offset;
                 for t in size / count {
                     let at = start + t * count;
                     var values: i64[4] = [0; 4];
-                    if !detail_aac_tuple(bits, book, values[..count]) { return false; }
+                    if !detail_aac_tuple(bits, book, values[..count], arena, tables) { return false; }
                     for i in count {
                         var v = values[i];
                         for p in pulses {
                             if pulse_pos[p] == at + i { v += if v > 0 { pulse_gain[p] } else { -pulse_gain[p] }; }
                         }
-                        let power: f64 = abs(v);
-                        let pcm = if v == 0 { 0.0 } else { (if power < 16.0 { pow43[abs(v)] } else { pow(power, 4.0 / 3.0) }) * gain };
+                        let magnitude = abs(v);
+                        let power: f64 = magnitude;
+                        let pcm = (if magnitude < 16 { DETAIL_AAC_POW43[magnitude] } else { pow(power, 4.0 / 3.0) }) * gain;
                         channel.spectrum[at + i] = (if v < 0 { -pcm } else { pcm }) as f32;
                     }
                 }

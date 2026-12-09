@@ -129,6 +129,9 @@ fn detail_mp3_widths(granule: DetailMp3Granule, index: i64) -> const u8[:] {
 fn detail_mp3_position(bits: const DetailBitReader&) -> i64 { return bits.byte * 8 + bits.bit; }
 
 fn detail_mp3_peek(bits: const DetailBitReader&, width: i32) -> i64 {
+    if bits.byte + 8 <= bits.bytes.len && width > 0 {
+        return (detail_be64(bits.bytes, bits.byte) << (bits.bit as u64) >> ((64 - width) as u64)) as i64;
+    }
     // Unused low bits near the end are zero. The symbol's actual width is checked on consumption.
     var cursor = copy(bits);
     let available = min(width as i64, (bits.bytes.len - bits.byte) * 8 - bits.bit) as i32;
@@ -191,7 +194,51 @@ fn detail_mp3_scales(bits: DetailBitReader&, h: DetailMp3Header, g: DetailMp3Gra
     return !bits.ended;
 }
 
+// One Huffman pair with eight bytes in hand: the code, escapes and signs, at most 47 bits, all come out of one window.
+// Returns false when fewer than eight bytes remain; the caller then takes the checked path.
+fn detail_mp3_pair_fast(bits: DetailBitReader&, book: i64, scale: f64, pow43: const f64[:], samples: f32[:]) -> bool {
+    if bits.byte + 8 > bits.bytes.len { return false; }
+    var window = detail_be64(bits.bytes, bits.byte) << (bits.bit as u64);
+    var used: i32 = 0;
+    let start = DETAIL_MP3_HUFFMAN_OFFSETS[book];
+    var width: i32 = 5;
+    var leaf = DETAIL_MP3_HUFFMAN_PAIRS[start + ((window >> 59) as i64)] as i64;
+    while leaf < 0 {
+        window <<= (width as u64);
+        used += width;
+        width = (leaf & 7) as i32;
+        leaf = DETAIL_MP3_HUFFMAN_PAIRS[start + ((window >> ((64 - width) as u64)) as i64) - (leaf >> 3)];
+    }
+    let code = (leaf >> 8) as i32;
+    if code > 0 {
+        window <<= (code as u64);
+        used += code;
+    }
+    let escape = DETAIL_MP3_HUFFMAN_ESCAPE_BITS[book] as i32;
+    for i in 2 {
+        var value = (leaf >> (4 * i)) & 15;
+        if value == 15 && escape > 0 {
+            value += (window >> ((64 - escape) as u64)) as i64;
+            window <<= (escape as u64);
+            used += escape;
+        }
+        if value == 0 { samples[i] = 0.0; }
+        else {
+            let sign = if (window >> 63) == 0 { 1.0 } else { -1.0 };
+            window <<= 1;
+            used += 1;
+            let magnitude: f64 = value;
+            samples[i] = (sign * scale * (if value < 16 { pow43[value] } else { pow(magnitude, 4.0 / 3.0) })) as f32;
+        }
+    }
+    let total = bits.bit + used;
+    bits.byte += total >> 3;
+    bits.bit = total & 7;
+    return true;
+}
+
 fn detail_mp3_pair(bits: DetailBitReader&, book: i64, scale: f64, pow43: const f64[:], samples: f32[:]) {
+    if detail_mp3_pair_fast(bits, book, scale, pow43, samples) { return; }
     let start = DETAIL_MP3_HUFFMAN_OFFSETS[book];
     var width: i32 = 5;
     var leaf = DETAIL_MP3_HUFFMAN_PAIRS[start + detail_mp3_peek(bits, width)] as i64;
@@ -237,16 +284,40 @@ fn detail_mp3_spectrum(bits: DetailBitReader&, header: DetailMp3Header, granule:
     }
     let count_table: const u8[:] = if granule.count_table == 0 { DETAIL_MP3_HUFFMAN_COUNT_A } else { DETAIL_MP3_HUFFMAN_COUNT_B };
     while location <= 572 && detail_mp3_position(bits) < limit {
-        var leaf: i64 = count_table[detail_mp3_peek(bits, 4)];
-        if (leaf & 8) == 0 {
-            let width = (leaf & 3) as i32;
-            let later = detail_mp3_peek(bits, width + 4) & ((1 << width) - 1);
-            leaf = count_table[(leaf >> 3) + later];
-        }
-        let _ = detail_bits(bits, (leaf & 7) as i32);
         var signs: i64[4] = [0; 4];
-        for i in 4 {
-            if (leaf & (128 >> i)) != 0 { signs[i] = if detail_bits(bits, 1) == 0 { 1 } else { -1 }; }
+        if bits.byte + 8 <= bits.bytes.len {
+            // Quad code and sign bits from one window.
+            var window = detail_be64(bits.bytes, bits.byte) << (bits.bit as u64);
+            var leaf: i64 = count_table[(window >> 60) as i64];
+            if (leaf & 8) == 0 {
+                let width = (leaf & 3) as i32;
+                let later = ((window >> ((60 - width) as u64)) as i64) & ((1 << width) - 1);
+                leaf = count_table[(leaf >> 3) + later];
+            }
+            let code = (leaf & 7) as i32;
+            if code > 0 { window <<= (code as u64); }
+            var used = code;
+            for i in 4 {
+                if (leaf & (128 >> i)) != 0 {
+                    signs[i] = if (window >> 63) == 0 { 1 } else { -1 };
+                    window <<= 1;
+                    used += 1;
+                }
+            }
+            let total = bits.bit + used;
+            bits.byte += total >> 3;
+            bits.bit = total & 7;
+        } else {
+            var leaf: i64 = count_table[detail_mp3_peek(bits, 4)];
+            if (leaf & 8) == 0 {
+                let width = (leaf & 3) as i32;
+                let later = detail_mp3_peek(bits, width + 4) & ((1 << width) - 1);
+                leaf = count_table[(leaf >> 3) + later];
+            }
+            let _ = detail_bits(bits, (leaf & 7) as i32);
+            for i in 4 {
+                if (leaf & (128 >> i)) != 0 { signs[i] = if detail_bits(bits, 1) == 0 { 1 } else { -1 }; }
+            }
         }
         if bits.ended || detail_mp3_position(bits) > limit { break; }
         for i in 4 {
