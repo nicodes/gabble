@@ -60,3 +60,7 @@ run = "goose run --offline --debug tests/security.goose"
 [tasks."test:integration"]
 description = "Check path operations, exported WAVs, and offline use from a separate package consumer"
 run = "python tests/consumer.py"
+
+[tasks.bench]
+description = "Benchmark decoding, synthesis and mixing against symphonia, dr_libs, minimp3 and stb_vorbis (development only)"
+run = "python tools/bench.py"
