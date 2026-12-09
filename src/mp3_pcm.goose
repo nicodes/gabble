@@ -9,6 +9,11 @@ struct DetailMp3Dsp {
     long_basis:    f32[18][36] = [[0.0; 18]; 36],
     short_basis:   f32[6][12]  = [[0.0; 6]; 12],
     synth_basis:   f32[32][32] = [[0.0; 32]; 32],
+    synth_even:    f32[16][16] = [[0.0; 16]; 16],
+    synth_odd:     f32[16][16] = [[0.0; 16]; 16],
+    pow43:         f64[16]     = [0.0; 16],
+    hybrid_low:    f32[9][18]  = [[0.0; 9]; 18],
+    hybrid_high:   f32[9][18]  = [[0.0; 9]; 18],
     windows:       f32[36][4]  = [[0.0; 36]; 4],
     overlap:       f32[576][2] = [[0.0; 576]; 2],
     synth_history: f32[960]    = [0.0; 960],
@@ -34,6 +39,20 @@ fn detail_mp3_init_dsp(state: DetailMp3Dsp&) {
     }
     for k in 32 {
         for n in 32 { state.synth_basis[k][n] = cos(PI / 64.0 * (2 * n + 1) * k) as f32; }
+    }
+    for i in 16 { state.pow43[i] = pow(i as f64, 4.0 / 3.0); }
+    // The same values with the summed index outermost, so the sums for all outputs advance together.
+    for n in 16 {
+        for j in 16 {
+            state.synth_even[n][j] = state.synth_basis[2 * j][n];
+            state.synth_odd[n][j] = state.synth_basis[2 * j + 1][n];
+        }
+    }
+    for k in 18 {
+        for i in 9 {
+            state.hybrid_low[k][i] = state.long_basis[i][k];
+            state.hybrid_high[k][i] = state.long_basis[27 + i][k];
+        }
     }
 }
 
@@ -138,11 +157,32 @@ fn detail_mp3_hybrid(state: DetailMp3Dsp&, chan: i64, header: DetailMp3Header, g
                 }
             }
         } else {
+            // The 36 outputs are a DCT-IV of 18 values unfolded with sign flips, so only rows 0..8 and 27..35 of the
+            // basis are summed (and a band with no energy has an all-zero result).
             let window = if g.window == 2 { 0 } else { g.window };
-            for i in 36 {
-                var sum: f32 = 0.0;
-                for k in 18 { sum += state.long_basis[i][k] * spectrum[position + k]; }
-                time[i] = sum * state.windows[window][i];
+            var energy = false;
+            for k in 18 { if spectrum[position + k] != 0.0 { energy = true; break; } }
+            if energy {
+                var rows: f32[36] = [0.0; 36];
+                var low:  f32[9]  = [0.0; 9];
+                var high: f32[9]  = [0.0; 9];
+                for k in 18 {
+                    let value = spectrum[position + k];
+                    for i in 9 {
+                        low[i] += state.hybrid_low[k][i] * value;
+                        high[i] += state.hybrid_high[k][i] * value;
+                    }
+                }
+                for i in 9 {
+                    rows[i] = low[i];
+                    rows[27 + i] = high[i];
+                }
+                for i in 9 {
+                    time[i] = rows[i] * state.windows[window][i];
+                    time[9 + i] = -rows[8 - i] * state.windows[window][9 + i];
+                    time[18 + i] = rows[35 - i] * state.windows[window][18 + i];
+                    time[27 + i] = rows[27 + i] * state.windows[window][27 + i];
+                }
             }
         }
         for i in 18 {
@@ -181,9 +221,29 @@ fn detail_mp3_synth(state: DetailMp3Dsp&, channels: i32, spectra: f32[576][:], o
     history[..960].move_from(state.synth_history[..]);
     for channel in channels {
         for time in 18 {
+            // cos(pi / 64 * (2n + 1) * k) mirrors across n -> 31 - n with the sign of k, so sum 16 pairs.
+            var sums:        f32[16] = [0.0; 16];
+            var differences: f32[16] = [0.0; 16];
+            for n in 16 {
+                let low = spectra[channel][n * 18 + time];
+                let high = spectra[channel][(31 - n) * 18 + time];
+                sums[n] = low + high;
+                differences[n] = low - high;
+            }
             var transformed: f32[32] = [0.0; 32];
-            for k in 32 {
-                for n in 32 { transformed[k] += state.synth_basis[k][n] * spectra[channel][n * 18 + time]; }
+            var even:        f32[16] = [0.0; 16];
+            var odd:         f32[16] = [0.0; 16];
+            for n in 16 {
+                let total = sums[n];
+                let difference = differences[n];
+                for j in 16 {
+                    even[j] += state.synth_even[n][j] * total;
+                    odd[j] += state.synth_odd[n][j] * difference;
+                }
+            }
+            for j in 16 {
+                transformed[2 * j] = even[j];
+                transformed[2 * j + 1] = odd[j];
             }
             for k in 32 { spectra[channel][k * 18 + time] = transformed[k]; }
         }
