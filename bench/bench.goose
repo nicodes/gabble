@@ -1,5 +1,6 @@
 import gabble from "..";
 import gabble.synth;
+import binary;
 import os;
 import std;
 
@@ -7,6 +8,7 @@ import std;
 // `RESULT key=value ...` line per iteration so the runner can take medians.
 //
 //   decode FILE ITERATIONS        decode a whole file with decode_audio
+//   dump FILE OUTPUT              write the decoded f32 samples, to compare two builds
 //   synth WAVE ITERATIONS         render a 10 second mono tone
 //   mix VOICES ITERATIONS         mix VOICES one second clips into a ten second track
 
@@ -29,7 +31,7 @@ fn run() -> i32 {
     let arguments = args();
     guard arguments.len >= 4 else { write_stderr("usage: bench decode FILE N | synth WAVE N | mix VOICES N\n"); return 2; }
     let mode = arguments[1];
-    let iterations = number(arguments[3]);
+    let iterations = if mode == "dump" { 0 } else { number(arguments[3]) };
     if mode == "decode" {
         var bytes: u8[>..] = [];
         guard read_file(arguments[2], bytes) else { write_stderr("cannot read input\n"); return 1; }
@@ -41,6 +43,17 @@ fn run() -> i32 {
             print("RESULT ns=", elapsed, " frames=", clip.frames(), " rate=", clip.sample_rate, " channels=", clip.channels,
                 " bytes=", bytes.len, " checksum=", checksum(clip.samples));
         }
+        return 0;
+    }
+    if mode == "dump" {
+        // dump FILE OUT: write the decoded samples as little-endian f32, to compare two builds.
+        var bytes: u8[>..] = [];
+        guard read_file(arguments[2], bytes) else { return 1; }
+        let clip, error = gabble::decode_audio(bytes);
+        guard error.ok() else { return 1; }
+        var raw: u8[>..] = [];
+        for sample in clip.samples { binary::write_f32le(raw, sample); }
+        guard write_file(arguments[3], raw) else { return 1; }
         return 0;
     }
     if mode == "synth" {
