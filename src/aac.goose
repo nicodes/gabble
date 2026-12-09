@@ -56,15 +56,23 @@ fn detail_aac_offsets(info: DetailAacInfo, rate_index: i64) -> const i16[:] {
 }
 
 fn detail_aac_symbol(bits: DetailBitReader&, book: i64) -> i64 {
+    // Walk the code tree straight from the byte slice with the bit position in a local.
     var node: i64 = DETAIL_AAC_HUFFMAN_ROOTS[book];
+    var position = bits.byte * 8 + bits.bit;
+    let limit = bits.bytes.len * 8;
+    var result: i64 = -1;
     for _ in 20 {
-        let edge = detail_bits(bits, 1);
+        if position >= limit { bits.ended = true; break; }
+        let edge = ((bits.bytes[position >> 3] >> ((7 - (position & 7)) as u8)) & 1) as i64;
+        position += 1;
         let value = DETAIL_AAC_HUFFMAN_TREE[node + edge];
-        if bits.ended || value == 0 { break; }
-        if value < 0 { return -value - 1; }
+        if value == 0 { break; }
+        if value < 0 { result = -value - 1; break; }
         node = value;
     }
-    return -1;
+    bits.byte = position >> 3;
+    bits.bit = (position & 7) as i32;
+    return result;
 }
 
 fn detail_aac_sections(bits: DetailBitReader&, channel: DetailAacChannel&, gain: i64) -> bool {
@@ -248,6 +256,8 @@ fn detail_aac_channel(bits: DetailBitReader&, channel: DetailAacChannel&, shared
             let count = if book <= 4 { 4 } else { 2 };
             if size % count != 0 { return false; }
             let gain = pow(2.0, (scale - 100) / 4.0);
+            var pow43: f64[16] = [0.0; 16];
+            for i in 16 { pow43[i] = pow(i as f64, 4.0 / 3.0); }
             for w in windows {
                 let start = base + w * width + offset;
                 for t in size / count {
@@ -260,7 +270,7 @@ fn detail_aac_channel(bits: DetailBitReader&, channel: DetailAacChannel&, shared
                             if pulse_pos[p] == at + i { v += if v > 0 { pulse_gain[p] } else { -pulse_gain[p] }; }
                         }
                         let power: f64 = abs(v);
-                        let pcm = if v == 0 { 0.0 } else { pow(power, 4.0 / 3.0) * gain };
+                        let pcm = if v == 0 { 0.0 } else { (if power < 16.0 { pow43[abs(v)] } else { pow(power, 4.0 / 3.0) }) * gain };
                         channel.spectrum[at + i] = (if v < 0 { -pcm } else { pcm }) as f32;
                     }
                 }
