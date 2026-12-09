@@ -68,10 +68,20 @@ fn detail_vorbis_render_floor(floor: const DetailVorbisFloor&, y: i16[:], spectr
         let x1: i64 = floor.x[at];
         let y1 = y[at] * floor.multiplier;
         let dy = y1 - y0;
+        // Walk the line without a division per bin: the offset is floor(|dy| * k / dx), advanced by its integer
+        // slope and a carry from the remainder.
+        let dx = x1 - x0;
+        let slope = abs(dy) / dx;
+        let remainder = abs(dy) - slope * dx;
+        let step = if dy < 0 { -slope } else { slope };
+        let direction: i64 = if dy < 0 { -1 } else { 1 };
+        var value = y0;
+        var error: i64 = 0;
         for x in x0..min(x1, spectrum.len) {
-            let offset = abs(dy) * (x - x0) / (x1 - x0);
-            let value = y0 + (if dy < 0 { -offset } else { offset });
             spectrum[x] *= binary::f32_of_bits(arena[gains + value] as u32);
+            value += step;
+            error += remainder;
+            if error >= dx { error -= dx; value += direction; }
         }
         x0 = x1;
         y0 = y1;
@@ -95,13 +105,18 @@ fn detail_vorbis_vector(bits: DetailLsbReader&, book: DetailVorbisBook, arena: c
         var row = start % lanes;
         var column = start / lanes;
         for d in count {
-            var index = entry * book.dimensions + d;
-            if book.lookup == 1 {
-                let quotient = rank / book.lookup_values;
-                index = rank - quotient * book.lookup_values;
-                rank = quotient;
+            var value: f64 = 0.0;
+            if book.values > 0 {
+                value = binary::f64_of_bits(arena[book.values + entry * book.dimensions + d] as! u64) + last;
+            } else {
+                var index = entry * book.dimensions + d;
+                if book.lookup == 1 {
+                    let quotient = rank / book.lookup_values;
+                    index = rank - quotient * book.lookup_values;
+                    rank = quotient;
+                }
+                value = arena[book.base + index] * book.step + book.minimum + last;
             }
-            let value = arena[book.base + index] * book.step + book.minimum + last;
             if book.sequence { last = value; }
             spectrum[channels[row]][column] += value as f32;
             row += 1;
@@ -109,13 +124,18 @@ fn detail_vorbis_vector(bits: DetailLsbReader&, book: DetailVorbisBook, arena: c
         }
     } else {
         for d in count {
-            var index = entry * book.dimensions + d;
-            if book.lookup == 1 {
-                let quotient = rank / book.lookup_values;
-                index = rank - quotient * book.lookup_values;
-                rank = quotient;
+            var value: f64 = 0.0;
+            if book.values > 0 {
+                value = binary::f64_of_bits(arena[book.values + entry * book.dimensions + d] as! u64) + last;
+            } else {
+                var index = entry * book.dimensions + d;
+                if book.lookup == 1 {
+                    let quotient = rank / book.lookup_values;
+                    index = rank - quotient * book.lookup_values;
+                    rank = quotient;
+                }
+                value = arena[book.base + index] * book.step + book.minimum + last;
             }
-            let value = arena[book.base + index] * book.step + book.minimum + last;
             if book.sequence { last = value; }
             spectrum[channels[0]][start + d * stride] += value as f32;
         }
