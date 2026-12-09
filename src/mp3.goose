@@ -191,7 +191,7 @@ fn detail_mp3_scales(bits: DetailBitReader&, h: DetailMp3Header, g: DetailMp3Gra
     return !bits.ended;
 }
 
-fn detail_mp3_pair(bits: DetailBitReader&, book: i64, scale: f64, samples: f32[:]) {
+fn detail_mp3_pair(bits: DetailBitReader&, book: i64, scale: f64, pow43: const f64[:], samples: f32[:]) {
     let start = DETAIL_MP3_HUFFMAN_OFFSETS[book];
     var width: i32 = 5;
     var leaf = DETAIL_MP3_HUFFMAN_PAIRS[start + detail_mp3_peek(bits, width)] as i64;
@@ -210,12 +210,12 @@ fn detail_mp3_pair(bits: DetailBitReader&, book: i64, scale: f64, samples: f32[:
         else {
             let sign = if detail_bits(bits, 1) == 0 { 1.0 } else { -1.0 };
             let magnitude: f64 = value;
-            samples[i] = (sign * scale * pow(magnitude, 4.0 / 3.0)) as f32;
+            samples[i] = (sign * scale * (if value < 16 { pow43[value] } else { pow(magnitude, 4.0 / 3.0) })) as f32;
         }
     }
 }
 
-fn detail_mp3_spectrum(bits: DetailBitReader&, header: DetailMp3Header, granule: DetailMp3Granule, c: i64, intensity: i64[:], out: f32[:]) -> bool {
+fn detail_mp3_spectrum(bits: DetailBitReader&, header: DetailMp3Header, granule: DetailMp3Granule, c: i64, intensity: i64[:], pow43: const f64[:], out: f32[:]) -> bool {
     let limit = detail_mp3_position(bits) + granule.bit_count;
     if limit > bits.bytes.len * 8 { return false; }
     var scale: f64[40] = [0.0; 40];
@@ -231,7 +231,7 @@ fn detail_mp3_spectrum(bits: DetailBitReader&, header: DetailMp3Header, granule:
         let region = if band < first_region { 0 } else if band < second_region { 1 } else { 2 };
         let table = granule.tables[region];
         if table == 4 || table == 14 { return false; }
-        detail_mp3_pair(bits, table, scale[band], out[location..location + 2]);
+        detail_mp3_pair(bits, table, scale[band], pow43, out[location..location + 2]);
         if bits.ended || detail_mp3_position(bits) > limit { return false; }
         location += 2;
     }

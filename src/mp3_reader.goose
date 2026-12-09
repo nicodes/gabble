@@ -86,7 +86,7 @@ fn detail_mp3_frame(data: const u8[:], reader: DetailMp3Reader&) -> Error {
         var spectra: f32[576][2] = [[0.0; 576]; 2];
         for c in header.channels {
             let granule = side[g * header.channels + c];
-            if !detail_mp3_spectrum(main, header, granule, c, positions[c][..], spectra[c][..]) {
+            if !detail_mp3_spectrum(main, header, granule, c, positions[c][..], reader.dsp.pow43[..], spectra[c][..]) {
                 return detail_error(ErrorKind.InvalidMp3, start, "scalefactors or Huffman data");
             }
         }
