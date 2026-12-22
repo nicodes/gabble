@@ -1,0 +1,259 @@
+{{style}}
+<section>
+  <h2 id="audio-files">Audio files</h2>
+  <h3 id="formats">Supported formats</h3>
+  <p>Formerly Riffle: the package, module and namespace are now <code>gabble</code>.</p>
+  <p>Gabble detects the format from the file’s bytes, never from its name. Every codec is written in Goose. Decoded samples are normalized <code>f32</code> in the range −1 to 1, interleaved by channel.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Format</th><th><code>AudioFormat</code></th><th>Decode</th><th>Export</th><th>Length at open</th></tr></thead>
+    <tbody>
+      <tr><td>WAV</td><td><code>Wav</code></td><td>Mono and stereo PCM16 and PCM24 RIFF/WAVE, including PCM extensible files whose valid bits equal the container width and whose channel mask is unspecified, front-center mono, or front-left and front-right stereo. Unknown chunks are skipped. <code>RIFX</code> and <code>RF64</code> are rejected as <code>UnsupportedFormat</code>.</td><td>PCM16, mono or stereo</td><td>Known</td></tr>
+      <tr><td>FLAC</td><td><code>Flac</code></td><td>Native FLAC with 4- through 32-bit samples and one to eight channels.</td><td>Lossless 24-bit PCM, one to eight channels</td><td>Known</td></tr>
+      <tr><td>MP3</td><td><code>Mp3</code></td><td>MPEG-1, MPEG-2 and MPEG-2.5 Layer III at standard bitrates. An ID3v2 tag may precede the stream. Xing and LAME gapless metadata trims encoder delay and padding.</td><td>No</td><td>Known</td></tr>
+      <tr><td>Ogg Vorbis</td><td><code>Vorbis</code></td><td>Single-stream Vorbis I with floor type 1 and one to eight channels.</td><td>No</td><td>Unknown (<code>-1</code>)</td></tr>
+      <tr><td>Ogg Opus</td><td><code>Opus</code></td><td>Single-stream mono and stereo CELT packets. Output is always 48,000 Hz, with pre-skip and end trimming. SILK and hybrid packets, more than two channels and nonzero channel mapping families return <code>UnsupportedCodec</code>.</td><td>No</td><td>Unknown (<code>-1</code>)</td></tr>
+      <tr><td>M4A</td><td><code>Aac</code></td><td>Mono and stereo AAC-LC with 1,024-sample frames in nonfragmented MP4-family files.</td><td>No</td><td>Known</td></tr>
+    </tbody>
+  </table></div>
+  <p>Lossy formats report a source bit depth of 0. Float samples represent 16- and 24-bit source PCM exactly. A format that Gabble cannot identify returns <code>UnknownFormat</code>; a recognized container with a codec it does not decode returns <code>UnsupportedCodec</code> or <code>UnsupportedFormat</code>; a damaged file returns the format-specific <code>Invalid…</code> kind with the byte offset when known.</p>
+
+  <h3 id="inspect">Inspect a file</h3>
+  <p><code>inspect_audio(bytes)</code> returns an <code>AudioInfo</code> with the detected <code>format</code>, <code>sample_rate</code> in Hz, <code>channels</code>, <code>bits_per_sample</code> and <code>frame_count</code>. It reads only as much as detection and the header need. A frame count of <code>-1</code> means the length is unknown at open.</p>
+<div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>inspect a path</strong><button type="button" class="copy" data-copy aria-label="Copy snippet" hidden></button></div><pre tabindex="0"><code>import gabble from "nicodes/gabble@v0.4.2";
+import os;
+
+fn main() {
+    var bytes: u8[>..] = [];
+    guard read_file("track.ogg", bytes) else { write_stderr("could not read track.ogg\n"); exit(1); }
+    let info, err = gabble::inspect_audio(bytes);
+    guard err.ok() else { write_stderr(str(err, "\n")); exit(1); }
+    print(info.format, " ", info.sample_rate, " Hz, ", info.channels, " channel(s)");
+}</code></pre></div>
+  <p>For a file embedded at compile time, pass <code>embed_file("cue.wav")</code> as the bytes, as in the <a href="@ROOT@start/#inspect">Quickstart</a>. Any bytes work, including data received over a network.</p>
+
+  <h3 id="reader">Read frames</h3>
+  <p><code>open_audio(bytes)</code> opens an incremental decoder. <code>reader.read_frames(out)</code> fills a buffer you own with interleaved samples and returns how many <em>frames</em> it wrote. Use a nonempty buffer whose length is a multiple of the channel count. A successful read of zero frames marks the end. A stereo frame occupies two entries, left then right.</p>
+  {{file:frames.goose}}
+  <ul>
+    <li>The reader borrows the encoded bytes. Keep the slice alive and unchanged until you finish.</li>
+    <li>The unused tail of the buffer is left unchanged after a short read.</li>
+    <li>An error can accompany frames produced before the damaged part of a file, so use the returned count and the error together. After a decoding error, later reads keep returning it.</li>
+    <li>A buffer that is not whole frames returns <code>ErrorKind.InvalidBuffer</code> without disturbing the reader.</li>
+  </ul>
+
+  <h3 id="clips">Decode a clip</h3>
+  <p><code>decode_audio(bytes, limits)</code> and <code>load_audio(path, limits)</code> return an owned <code>Clip, Error</code>. A <code>Clip</code> holds interleaved <code>f32</code> <code>samples</code> with <code>sample_rate</code> and <code>channels</code>. <code>clip.frames()</code> returns the frame count. Use clips for processing, mixing, export and playback. Use the reader when you only need to scan or stream.</p>
+<div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>decode a clip</strong><button type="button" class="copy" data-copy aria-label="Copy snippet" hidden></button></div><pre tabindex="0"><code>let clip, err = gabble::load_audio("music.flac", gabble::Limits { max_frames: 10 * 48000 });
+guard err.ok() else { write_stderr(str(err, "\n")); exit(1); }
+print(clip.frames(), " frames, ", clip.channels, " channel(s), ", clip.sample_rate, " Hz");</code></pre></div>
+
+  <h3 id="export">Export WAV and FLAC</h3>
+  <p><code>encode_audio(clip, format, limits)</code> returns <code>u8[&gt;..], Error</code>. <code>save_audio(path, clip, format, limits)</code> writes the file atomically and returns <code>Error</code>. Select <code>AudioFormat.Wav</code> for PCM16 or <code>AudioFormat.Flac</code> for lossless 24-bit FLAC. Clips must have whole frames and finite samples from −1 to 1 inclusive; the encoder rounds to the output depth. WAV export takes mono or stereo; FLAC takes one to eight channels at up to 1,048,575 Hz and must not be empty. Other formats return <code>UnsupportedCodec</code>.</p>
+  <p>This program decodes any supported file and writes WAV or FLAC, chosen by the output name. Download <a href="@ROOT@assets/convert.goose" download>convert.goose</a>.</p>
+  {{file:convert.goose}}
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run convert.goose -- track.opus track.flac</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>7200 frames, 1 channel(s), 48000 Hz
+wrote track.flac as AudioFormat.Flac</pre></figure>
+
+  <h3 id="wav">WAV-specific calls</h3>
+  <p><code>open_wav</code>, <code>decode_wav</code>, <code>load_wav</code>, <code>encode_wav</code> and <code>save_wav</code> are for code that handles WAV only. <code>open_wav</code> returns a <code>WavReader</code> whose <code>info()</code> reports a <code>WavInfo</code> with <code>WavEncoding.Pcm16</code> or <code>Pcm24</code>. <code>save_wav</code> is the usual way to write a synthesized or rendered clip. WAV reading and writing have no dependency on the other codecs.</p>
+</section>
+
+<section>
+  <h2 id="playback">Playback</h2>
+  <p>Add <code>import gabble.playback;</code> and <code>import audio;</code> to the Gabble import. Gabble creates <code>audio::Sound</code> values; the <code>audio</code> module, which ships with Goose, mixes and outputs them. Call every <code>audio</code> function from the main thread.</p>
+  <h3 id="sounds">Load a sound</h3>
+  <p><code>gabble::load_sound(path, limits)</code> reads a file, <code>gabble::decode_sound(bytes, limits)</code> accepts bytes already in memory, and <code>gabble::sound_from_clip(clip)</code> uses a clip you built (for example from the <a href="#synthesis">synthesizer</a>). Each returns <code>audio::Sound, gabble::Error</code> and needs the mixer open. A clip must be nonempty, mono or stereo, at 8,000 through 192,000 Hz; anything else returns <code>ErrorKind.Playback</code> with the reason in <code>err.detail</code>. The mixer copies the samples, so the clip can be freed afterwards. Any supported format loads the same way, including MP3 and Ogg.</p>
+  <h3 id="mixer">The mixer lifecycle</h3>
+  <ol>
+    <li><code>audio::open()</code> once at startup. It returns <code>false</code> when there is no usable device; <code>audio::error()</code> says why. Only one mixer can be open. Pass a rate from 8,000 to 192,000 Hz to override the 48,000 Hz default.</li>
+    <li>Load each sound once and keep its handle. The mixer holds up to 256 sounds.</li>
+    <li><code>audio::play(sound, volume, pan, pitch, looping)</code> starts an independent voice and returns an <code>audio::Voice</code>. Up to 64 voices play at once and a failed start returns a voice with <code>id == 0</code>.</li>
+    <li>Control a voice with <code>audio::set_voice</code>, <code>audio::stop</code> and <code>audio::playing</code>, or end everything with <code>audio::stop_all()</code>.</li>
+    <li><code>audio::release_sound(sound)</code> when the asset unloads (this also stops its voices) and <code>audio::close()</code> when the application is done.</li>
+  </ol>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Parameter</th><th>Range</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>volume</code></td><td>0 to 1</td><td>Gain of the voice. Voices sum and the output clips to [−1, 1].</td></tr>
+      <tr><td><code>pan</code></td><td>−1 to 1</td><td>−1 is left, 0 centered, 1 right. Pan attenuates the opposite side. Mono sounds duplicate into both sides.</td></tr>
+      <tr><td><code>pitch</code></td><td>0.125 to 8</td><td>Playback speed. It changes duration and pitch together.</td></tr>
+      <tr><td><code>looping</code></td><td>bool</td><td>Repeat until stopped.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Handles are never reused after release or close, so a stale voice is harmless to stop or query. Playback is linear-interpolated sound-effect mixing, not a music resampler.</p>
+  <h3 id="game-loop">Playback in a game loop</h3>
+  <p>Open the mixer and load assets before the loop, play from game events inside it, and release on the way out with <code>defer</code>. If the device cannot open, keep running silently: skip loading and playing. Download <a href="@ROOT@assets/game.goose" download>game.goose</a> with <a href="@ROOT@assets/cue.wav" download>cue.wav</a>.</p>
+  {{file:game.goose}}
+  <ul>
+    <li>Keep sound handles in a struct created once. Play a sound as often as needed without reloading it.</li>
+    <li>Vary <code>pan</code> and <code>pitch</code> slightly between plays so repeated effects do not sound identical.</li>
+    <li><code>audio::playing(voice)</code> tells you when a one-shot ends. After the last voice stops, wait a moment before closing so buffered samples reach the device; the <a href="https://github.com/nicodes/gabble/blob/main/examples/play.goose">playback example</a> uses 100 ms.</li>
+    <li>Sound loading and mixer calls belong on the main thread. Goose rejects native audio calls from <code>thread_fn</code> at compile time.</li>
+  </ul>
+  <h3 id="embedding">Embed assets with embed_file</h3>
+  <p><code>embed_file("path")</code> includes a file’s bytes in the program at compile time. The path is relative to the source file that calls it. Combine it with <code>decode_sound</code>, <code>decode_audio</code> or <code>open_audio</code> to ship a single executable with its sounds inside, as in the game loop above: <code>let COIN = embed_file("cue.wav");</code> then <code>gabble::decode_sound(COIN)</code>. Embedded bytes are compiled in, so use the same decoders and limits as any other input, and prefer short effects. Run <code>goose build</code> to produce the self-contained binary.</p>
+</section>
+
+<section>
+  <h2 id="offline">Headless and offline use</h2>
+  <p>Nothing in Gabble needs a speaker. Decoding, export and synthesis are plain functions. The mixer has an offline mode that is the same engine with no device and no thread.</p>
+  <h3 id="offline-render">Render the mixer to a file</h3>
+  <p><code>audio::open_offline(rate)</code> opens the mixer without SDL, a device or a background thread. <code>audio::render(out)</code> advances it synchronously, filling an even-length <code>f32</code> slice with interleaved stereo output and advancing by half its length in frames. Start voices between renders to place them in time. Wrap the result in a <code>Clip</code> with two channels and write it with <code>save_wav</code>. Download <a href="@ROOT@assets/offline.goose" download>offline.goose</a>.</p>
+  {{file:offline.goose}}
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run offline.goose -- cue.wav mix.wav</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>14400 stereo frames written to mix.wav</pre></figure>
+  <h3 id="testing">Test audio code</h3>
+  <p>Offline rendering makes sound behavior assertable: exact sample values, exact completion boundaries, and deterministic synthesis. Run test programs with <code>goose run --offline --debug</code> so overflow and range errors name the failing line. Download <a href="@ROOT@assets/sound_test.goose" download>sound_test.goose</a>.</p>
+  {{file:sound_test.goose}}
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run --offline --debug sound_test.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>ok</pre></figure>
+  <ul>
+    <li>Compare whole sample arrays for exact expectations, or a peak or RMS for “makes sound”.</li>
+    <li>Assert on <code>err.kind</code> and <code>err.byte_offset</code> for malformed-input tests rather than on message text.</li>
+    <li>Use <code>audio::open_offline</code> in CI. For a program that opens a real mixer in a headless job, set <code>SDL_AUDIO_DRIVER=dummy</code> in the environment.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="synthesis">Synthesis</h2>
+  <p>Add <code>import gabble.synth;</code> to make sounds without audio files. It needs no mixer and no audio device, so asset tools use it too.</p>
+  <h3 id="tones">Render a tone</h3>
+  <p><code>gabble::synth_tone(tone, limits)</code> renders a <code>gabble::Tone</code> into a mono <code>Clip, Error</code>. The result is deterministic: the same tone gives the same samples on every run and every machine. Construct a tone with named fields and end the literal with <code>..</code> to take defaults for the rest.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Field</th><th>Default</th><th>Range</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td><code>wave</code></td><td><code>Square</code></td><td>Sine, Square, Saw, Triangle, Noise</td><td>Oscillator shape. Square and saw are band-limited.</td></tr>
+      <tr><td><code>frequency</code></td><td>440</td><td>1 Hz to Nyquist (noise: 0 to 1e9)</td><td>Start pitch in Hz. For noise, how often a new random value is picked; 0 picks one every sample, so lower is rougher.</td></tr>
+      <tr><td><code>end_frequency</code></td><td>0</td><td>0 or up to Nyquist</td><td>When above 0, glide evenly in pitch (exponentially) to it by the end of <code>duration</code>.</td></tr>
+      <tr><td><code>jump_semitones</code>, <code>jump_time</code></td><td>0, 0</td><td>−96 to 96; 0 to 600 s</td><td>Shift pitch once, <code>jump_time</code> seconds in. A chirp or coin step.</td></tr>
+      <tr><td><code>vibrato_rate</code>, <code>vibrato_depth</code></td><td>0, 0</td><td>0 to 100 Hz; 0 to 24 semitones</td><td>Pitch wobble of that speed and size.</td></tr>
+      <tr><td><code>duration</code></td><td>0.2</td><td>0 to 600 s</td><td>How long the note is held. It then rings out for <code>envelope.release</code>.</td></tr>
+      <tr><td><code>duty</code>, <code>duty_end</code></td><td>0.5, 0</td><td>0.01 to 0.99; 0 or 0.01 to 0.99</td><td>Square pulse width. A nonzero <code>duty_end</code> sweeps it by the end of <code>duration</code>.</td></tr>
+      <tr><td><code>lowpass</code>, <code>lowpass_end</code>, <code>highpass</code></td><td>0, 0, 0</td><td>0 to Nyquist</td><td>One-pole filter cutoffs in Hz. 0 turns a filter off. A nonzero <code>lowpass_end</code> sweeps the low-pass cutoff exponentially.</td></tr>
+      <tr><td><code>envelope</code></td><td>5 ms, 50 ms, 0.7, 50 ms</td><td>times 0 to 600 s; sustain 0 to 1</td><td>Linear <code>attack</code>, <code>decay</code>, <code>sustain</code> level and <code>release</code>.</td></tr>
+      <tr><td><code>volume</code></td><td>0.5</td><td>0 to 1</td><td>Peak level.</td></tr>
+      <tr><td><code>sample_rate</code></td><td>44100</td><td>8,000 to 192,000</td><td>Output rate in Hz.</td></tr>
+      <tr><td><code>seed</code></td><td>1</td><td>any <code>u64</code></td><td>Selects the noise sequence.</td></tr>
+    </tbody>
+  </table></div>
+  <p>A tone is <code>duration + release</code> seconds long, at <code>sample_rate</code> frames per second. A field outside its range returns <code>ErrorKind.InvalidTone</code> with the field named in <code>err.detail</code>. Rendering also respects <code>Limits.max_frames</code> (<code>TooLarge</code>).</p>
+  <h3 id="layering">Layer tones into a sound</h3>
+  <p><code>gabble::silence(seconds, sample_rate)</code> makes an empty mono clip. <code>gabble::mix_into(target, source, offset, gain)</code> adds a clip into another, starting <code>offset</code> seconds in, growing the target when needed and clamping the sum to [−1, 1]. <code>gabble::scale(clip, gain)</code> changes loudness in place. Both clips in a mix must be mono at one sample rate. A chord, an arpeggio or a layered effect is a few tones mixed into one clip.</p>
+  <p>Export the result with <code>save_wav</code> or <code>save_audio</code>, or pass it to <code>gabble::sound_from_clip(clip)</code> from <code>gabble.playback</code> for a playable <code>audio::Sound</code>. The <a href="https://github.com/nicodes/gabble/blob/main/examples/synth.goose">synthesis example</a> renders a two-note chime this way.</p>
+  <h3 id="cookbook">Cookbook of sound effects</h3>
+  <p>Nine effects, each a few fields. Every player below plays a WAV that <a href="@ROOT@assets/sfx.goose">sfx.goose</a> rendered with exactly this code. Tweak a number, rerun, and listen.</p>
+
+  <p><strong>Coin</strong> — a high square blip that steps up a fifth after 60 ms. A <code>jump_semitones</code> step is the classic pickup sound; a short, bright envelope keeps it crisp.</p>
+  <p><audio controls preload="none" src="@ROOT@assets/coin.wav" aria-label="Play the coin sound"></audio></p>
+  {{fn:sfx.goose:coin}}
+  <p><strong>Jump</strong> — a square glide from 220 to 660 Hz. <code>end_frequency</code> glides evenly in pitch.</p>
+  <p><audio controls preload="none" src="@ROOT@assets/jump.wav" aria-label="Play the jump sound"></audio></p>
+  {{fn:sfx.goose:jump}}
+  <p><strong>Laser</strong> — a saw falling from 1,800 to 180 Hz while the low-pass sweeps closed with <code>lowpass_end</code>.</p>
+  <p><audio controls preload="none" src="@ROOT@assets/laser.wav" aria-label="Play the laser sound"></audio></p>
+  {{fn:sfx.goose:laser}}
+  <p><strong>Explosion</strong> — noise whose rate and low-pass both fall. The <code>seed</code> picks the texture; change it for a different blast.</p>
+  <p><audio controls preload="none" src="@ROOT@assets/explosion.wav" aria-label="Play the explosion sound"></audio></p>
+  {{fn:sfx.goose:explosion}}
+  <p><strong>Hit</strong> — 40 ms of high-passed noise with an instant attack and no sustain.</p>
+  <p><audio controls preload="none" src="@ROOT@assets/hit.wav" aria-label="Play the hit sound"></audio></p>
+  {{fn:sfx.goose:hit}}
+  <p><strong>Menu blip</strong> — a soft triangle. Triangle and sine are quieter and rounder than square or saw.</p>
+  <p><audio controls preload="none" src="@ROOT@assets/blip.wav" aria-label="Play the menu blip sound"></audio></p>
+  {{fn:sfx.goose:blip}}
+  <p><strong>Alarm</strong> — a sine with 6 Hz vibrato three semitones deep.</p>
+  <p><audio controls preload="none" src="@ROOT@assets/alarm.wav" aria-label="Play the alarm sound"></audio></p>
+  {{fn:sfx.goose:alarm}}
+  <p><strong>Growl</strong> — a low square whose pulse width sweeps from 0.1 to 0.5 under a low-pass.</p>
+  <p><audio controls preload="none" src="@ROOT@assets/growl.wav" aria-label="Play the growl sound"></audio></p>
+  {{fn:sfx.goose:growl}}
+  <p><strong>Power-up</strong> — four notes of one shape placed 70 ms apart with <code>mix_into</code>, which makes an arpeggio.</p>
+  <p><audio controls preload="none" src="@ROOT@assets/powerup.wav" aria-label="Play the power-up sound"></audio></p>
+  {{fn:sfx.goose:powerup}}
+  <p><strong>Chime</strong> — two voices layered, from the repository’s synthesis example.</p>
+  <p><audio controls preload="none" src="@ROOT@assets/chime.wav" aria-label="Play the chime sound"></audio></p>
+  <h3 id="render-cookbook">Render the cookbook</h3>
+  <p>Download <a href="@ROOT@assets/sfx.goose" download>sfx.goose</a> and run it with an existing directory. It writes <code>coin.wav</code>, <code>jump.wav</code>, <code>laser.wav</code>, <code>explosion.wav</code>, <code>hit.wav</code>, <code>blip.wav</code>, <code>alarm.wav</code>, <code>growl.wav</code> and <code>powerup.wav</code>. Rendering twice gives byte-identical files.</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>mkdir out &amp;&amp; goose run sfx.goose -- out</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>out/coin.wav 13230 frames at 44100 Hz
+out/jump.wav 9261 frames at 44100 Hz
+...</pre></figure>
+  <p>To play an effect in your program instead, replace <code>save_wav</code> with <code>gabble::sound_from_clip(clip)</code> and <code>audio::play</code>, as in the <a href="#game-loop">game loop</a>.</p>
+</section>
+
+<section>
+  <h2 id="handling">Limits, input and errors</h2>
+  <h3 id="frame-limits">Frame limits</h3>
+  <p>Whole-clip operations accept an optional <code>gabble::Limits { max_frames: ... }</code> and default to 2,000,000 frames (about 45 seconds at 44.1 kHz). Decoders check the declared length against the limit before allocating when the format states it, and check as they go when it does not. Synthesis, <code>silence</code> and <code>mix_into</code> enforce the same limit on the clip they would create. A negative limit returns <code>InvalidLimit</code>; exceeding it returns <code>TooLarge</code>.</p>
+  <h3 id="untrusted">Untrusted input</h3>
+  <p>Gabble treats every byte as hostile. Decoders validate sizes and offsets and return an error rather than reading out of bounds. Two caps are yours to set. <code>Limits.max_frames</code> bounds the decoded size. A cap on the encoded size is up to you, because <code>load_audio</code> and <code>load_sound</code> read the entire file before applying the frame limit: read bounded input yourself and pass it to <code>open_audio</code>, <code>decode_audio</code> or <code>decode_sound</code>. Download <a href="@ROOT@assets/untrusted.goose" download>untrusted.goose</a>.</p>
+  {{file:untrusted.goose}}
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run untrusted.goose -- upload.bin</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>upload.bin: not an audio file we know</pre></figure>
+  <p>A truncated WAV reports <code>file ends early, at byte 30</code> and a clip over the frame cap reports <code>too long: limit is 1000 frames</code>, as in the program above.</p>
+  <h3 id="errors">Check results</h3>
+  <p>Check <code>err.ok()</code> before using the returned value. <code>err.kind</code> is a <code>gabble::ErrorKind</code> to branch on. <code>err.byte_offset</code> is the input position when known and <code>-1</code> otherwise. <code>err.detail</code> is up to 128 bytes of extra text. <code>str(err)</code> formats all three, for example <code>unrecognized audio format at byte 0</code>.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th><code>ErrorKind</code></th><th>Typical cause</th></tr></thead>
+    <tbody>
+      <tr><td><code>FileRead</code>, <code>FileWrite</code></td><td>A path loader could not read the file, or an atomic save could not write it. The message text says “WAV file” regardless of the format.</td></tr>
+      <tr><td><code>UnknownFormat</code></td><td>The bytes match no supported signature, or an Ogg stream is neither Vorbis nor Opus.</td></tr>
+      <tr><td><code>Truncated</code></td><td>The input ends before its declared structure does. <code>byte_offset</code> is where.</td></tr>
+      <tr><td><code>InvalidWav</code>, <code>InvalidFlac</code>, <code>InvalidMp3</code>, <code>InvalidOgg</code>, <code>InvalidVorbis</code>, <code>InvalidOpus</code>, <code>InvalidM4a</code></td><td>The file is damaged or violates its format. The offset points at the problem when known.</td></tr>
+      <tr><td><code>UnsupportedFormat</code></td><td>A WAV variant Gabble does not read: <code>RIFX</code>, <code>RF64</code>, non-PCM encodings, more than two channels, or depths other than 16 and 24 bits.</td></tr>
+      <tr><td><code>UnsupportedCodec</code></td><td>A valid file whose codec mode is not decoded (Opus SILK, hybrid or unusual channel mapping), or an export target other than WAV and FLAC.</td></tr>
+      <tr><td><code>InvalidLimit</code>, <code>TooLarge</code></td><td>A negative frame limit, or input or output beyond the limit or beyond what the format can represent.</td></tr>
+      <tr><td><code>InvalidBuffer</code></td><td>A frame-read buffer whose length is not a multiple of the channel count.</td></tr>
+      <tr><td><code>InvalidClip</code></td><td>Export or mixing of a clip with a bad rate, channel count, ragged frames, non-finite samples or samples outside −1 to 1.</td></tr>
+      <tr><td><code>InvalidTone</code></td><td>A synthesis field out of range. <code>err.detail</code> names it.</td></tr>
+      <tr><td><code>Playback</code></td><td>The mixer rejected a sound: closed mixer, empty clip, unsupported rate or channel count, or table full. <code>err.detail</code> carries the mixer’s message.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2 id="api">API reference</h2>
+  <h3 id="api-overview">Overview</h3>
+  <p>This reference is generated from the Goose sources at <a href="https://github.com/nicodes/gabble/tree/v0.4.2">v0.4.2</a>: every public item of <code>gabble</code>, <code>gabble.playback</code> and <code>gabble.synth</code>, with its signature exactly as written and a link to its definition. Items whose names start with <code>detail_</code> are private. Methods such as <code>reader.read_frames(out)</code> are ordinary functions whose first argument is the receiver. Optional trailing parameters have the defaults shown in the signature.</p>
+  <p>Import <code>gabble</code> from your entry file. <code>gabble.playback</code> and <code>gabble.synth</code> are separate imports; they add functions to the same <code>gabble::</code> namespace.</p>
+  {{api-index}}
+{{api}}
+</section>
+
+<section>
+  <h2 id="contribute">Contribute</h2>
+  <h3 id="commands">Commands</h3>
+  <p>Use <a href="https://github.com/jdx/mise">Mise</a> 2026.11.7 or later. It installs the pinned Goose compiler and Python. Tasks run offline except <code>setup</code>.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>mise run help</code></td><td>List the implemented tasks.</td></tr>
+      <tr><td><code>mise run setup</code></td><td>Install the pinned Goose and Python (<code>mise install --locked</code>).</td></tr>
+      <tr><td><code>mise run build</code></td><td>Build native <code>gabble-inspect</code>, <code>gabble-play</code> and <code>gabble-synth</code> into <code>.artifacts/build</code> and verify them: the inspector round-trips a fixture, the player runs on the dummy driver, and the synthesizer renders a deterministic chime.</td></tr>
+      <tr><td><code>mise run test</code></td><td>Run <code>test:lint</code>, <code>test:unit</code>, <code>test:security</code> and <code>test:integration</code>.</td></tr>
+      <tr><td><code>mise run test:lint</code></td><td><code>goose format --check .</code> and <code>goose check --offline</code> on <code>gabble.goose</code>, <code>playback.goose</code> and <code>synth.goose</code>.</td></tr>
+      <tr><td><code>mise run test:unit</code></td><td>Codec, format, offline-mixer and synthesis tests under <code>tests/</code>.</td></tr>
+      <tr><td><code>mise run test:security</code></td><td>Malformed input, unsupported formats and limit boundaries.</td></tr>
+      <tr><td><code>mise run test:integration</code></td><td>Path operations, exported files and offline use from a separate package consumer.</td></tr>
+      <tr><td><code>mise run bench</code></td><td>Benchmark decoding, synthesis and mixing against symphonia, dr_libs, minimp3 and stb_vorbis (development only; see <a href="../benchmarks/">Benchmarks</a>).</td></tr>
+    </tbody>
+  </table></div>
+  <p>For a quick loop without Mise, run a single test file with the pinned Goose:</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run --offline --debug tests/codec.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>WAV codec checks passed</pre></figure>
+  <p>Format code with <code>goose format .</code>; CI rejects unformatted files. The test files are <code>tests/codec.goose</code>, <code>formats.goose</code>, <code>playback.goose</code>, <code>synth.goose</code> and <code>security.goose</code>, with fixtures in <code>tests/fixtures</code>. CI runs setup, build and test on Ubuntu, macOS (Arm and Intel) and Windows. Third-party notices are in <code>THIRD_PARTY_NOTICES.txt</code>.</p>
+  <h3 id="performance">Performance</h3>
+  <p>Decoding speed, synthesis and mixing against symphonia, dr_libs, minimp3 and stb_vorbis, with the method, the verdict per codec and how to rerun it, are on the <a href="../benchmarks/">Benchmarks</a> page. <code>mise run bench</code> runs <code>benchmarks/run.py</code>; it is development-only and never part of <code>mise run test</code>.</p>
+  <h3 id="troubleshooting">Troubleshooting</h3>
+  <dl>
+    <dt>The first run needs the network</dt>
+    <dd>Goose fetches <code>nicodes/gabble@v0.4.2</code> into <code>GOOSE_HOME</code> on first use. Run <code>goose fetch file.goose</code> to fetch ahead of time, then use <code>--offline</code>. Set <code>GOOSE_HOME</code> to keep a project’s packages in a directory of your choice.</dd>
+    <dt><code>audio::open()</code> returns <code>false</code>, for example “Failed loading libjack.so.0”</dt>
+    <dd>SDL found no usable output backend on this machine. The mixer reports the reason through <code>audio::error()</code>; keep running without sound as in the <a href="#game-loop">game loop</a>. Use <code>audio::open_offline()</code> for rendering and tests, or <code>SDL_AUDIO_DRIVER=dummy</code> to run a real-mixer program silently.</dd>
+    <dt>No sound after the last voice finishes</dt>
+    <dd>Wait briefly (about 100 ms) after <code>audio::playing</code> turns false before <code>audio::close()</code>, so the device drains.</dd>
+    <dt>Building Goose from source on Linux</dt>
+    <dd>Goose’s bundled <code>audio</code> package builds only a silent backend unless the X11 or Wayland development headers and the ALSA, PulseAudio or PipeWire headers are installed when Goose is configured. Released Goose binaries already include real output. Gabble itself has no native build step.</dd>
+    <dt><code>InvalidBuffer</code> from <code>read_frames</code></dt>
+    <dd>The buffer length must be a multiple of the channel count. Resize it from <code>info.channels</code>, as in the <a href="#reader">read example</a>.</dd>
+    <dt>A path loader reports “could not read WAV file” for another format</dt>
+    <dd>That is the <code>FileRead</code> message for every format. The file could not be read at all; check the path and permissions.</dd>
+    <dt><code>goose format --check</code> fails in CI</dt>
+    <dd>Run <code>goose format .</code> and commit the result.</dd>
+  </dl>
+</section>
