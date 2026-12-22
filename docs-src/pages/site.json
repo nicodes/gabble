@@ -1,0 +1,42 @@
+{
+  "name": "Gabble",
+  "url": "https://nicodes.github.io/gabble/",
+  "repository": "https://github.com/nicodes/gabble",
+  "description": "Inspect and decode WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A in Goose, export WAV and FLAC, play sounds through the bundled mixer, render headlessly and synthesize sound effects.",
+  "assets": {
+    "inspect.goose": "../downloads/inspect.goose",
+    "frames.goose": "../downloads/frames.goose",
+    "convert.goose": "../downloads/convert.goose",
+    "game.goose": "../downloads/game.goose",
+    "offline.goose": "../downloads/offline.goose",
+    "sound_test.goose": "../downloads/sound_test.goose",
+    "untrusted.goose": "../downloads/untrusted.goose",
+    "sfx.goose": "../downloads/sfx.goose",
+    "cue.wav": "../downloads/cue.wav",
+    "coin.wav": "../downloads/sound/coin.wav",
+    "jump.wav": "../downloads/sound/jump.wav",
+    "laser.wav": "../downloads/sound/laser.wav",
+    "explosion.wav": "../downloads/sound/explosion.wav",
+    "hit.wav": "../downloads/sound/hit.wav",
+    "blip.wav": "../downloads/sound/blip.wav",
+    "alarm.wav": "../downloads/sound/alarm.wav",
+    "growl.wav": "../downloads/sound/growl.wav",
+    "powerup.wav": "../downloads/sound/powerup.wav",
+    "chime.wav": "../downloads/sound/chime.wav"
+  },
+  "pages": [
+    {
+      "slug": "start",
+      "label": "Quickstart"
+    },
+    {
+      "slug": "docs",
+      "label": "Docs",
+      "grouped": true
+    },
+    {
+      "slug": "benchmarks",
+      "label": "Benchmarks"
+    }
+  ]
+}

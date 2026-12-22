@@ -1,0 +1,45 @@
+{{style}}
+<section class="hero wrap">
+  <div class="hero-copy">
+    <h1>Audio for <em>Goose.</em></h1>
+    <p class="lede">Inspect and decode six audio formats, export WAV and FLAC, play sounds through Goose’s bundled mixer, render them headlessly, and synthesize effects from a few lines of code.</p>
+    <div class="actions">
+      <a class="button primary" href="@ROOT@start/">Get started</a>
+      <a class="button secondary" href="@ROOT@docs/">Read the docs</a>
+    </div>
+  </div>
+  <div>
+    <figure class="output">
+      <figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run inspect.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption>
+      <pre>7200 frames at 48000 Hz
+1 channel(s), AudioFormat.Wav</pre>
+    </figure>
+    <p><audio controls preload="none" src="@ROOT@assets/cue.wav" aria-label="Play the sample WAV"></audio></p>
+    <a href="@ROOT@assets/cue.wav" download>Download the sample WAV</a>
+  </div>
+</section>
+<div class="wrap home-body">
+  <section>
+    <h2 id="capabilities">What it does</h2>
+    <dl class="api-map">
+      <div><dt>Inspect</dt><dd><code>inspect_audio</code> names the format, sample rate, channels, bit depth and length of WAV, FLAC, MP3, Ogg Vorbis, Ogg Opus and M4A files from their bytes. <a href="@ROOT@docs/#inspect">Inspect files</a></dd></div>
+      <div><dt>Read</dt><dd><code>open_audio</code> streams normalized <code>f32</code> frames into a buffer you own, so a long file never has to fit in memory twice. <a href="@ROOT@docs/#reader">Read frames</a></dd></div>
+      <div><dt>Decode and export</dt><dd><code>load_audio</code> returns an owned <code>Clip</code>. <code>save_audio</code> writes PCM16 WAV or lossless 24-bit FLAC atomically. <a href="@ROOT@docs/#clips">Decode</a> · <a href="@ROOT@docs/#export">Export</a></dd></div>
+      <div><dt>Play</dt><dd><code>load_sound</code> and <code>decode_sound</code> turn any supported file into a sound in Goose’s bundled <code>audio</code> mixer. <a href="@ROOT@docs/#playback">Playback</a></dd></div>
+      <div><dt>Render headlessly</dt><dd><code>audio::open_offline</code> runs the same mixer with no device, for exact tests and for writing mixed audio to a file. <a href="@ROOT@docs/#offline">Headless rendering</a></dd></div>
+      <div><dt>Synthesize</dt><dd><code>synth_tone</code> renders sine, square, saw, triangle and noise notes with envelopes, glides, vibrato, pulse sweeps and filters. Deterministic and device-free. <a href="@ROOT@docs/#synthesis">Synthesis</a></dd></div>
+      <div><dt>Stay safe</dt><dd>Frame limits, bounded decoders and byte offsets in every error make untrusted input a handled case. <a href="@ROOT@docs/#handling">Limits and errors</a></dd></div>
+    </dl>
+  </section>
+  <section>
+    <h2 id="listen">Listen</h2>
+    <p>Each sound is a few lines of Goose, rendered by <a href="@ROOT@docs/#cookbook">the cookbook program</a> and saved as an ordinary WAV. The files here were made by exactly that code.</p>
+<div class="sound-grid"><div class="sound"><strong>Coin</strong><span>Square blip that steps up a fifth.</span><audio controls preload="none" src="@ROOT@assets/coin.wav" aria-label="Play the coin sound"></audio></div><div class="sound"><strong>Jump</strong><span>Square glide from 220 to 660 Hz.</span><audio controls preload="none" src="@ROOT@assets/jump.wav" aria-label="Play the jump sound"></audio></div><div class="sound"><strong>Laser</strong><span>Saw sweeping down while a low-pass closes.</span><audio controls preload="none" src="@ROOT@assets/laser.wav" aria-label="Play the laser sound"></audio></div><div class="sound"><strong>Explosion</strong><span>Low-passed noise that decays.</span><audio controls preload="none" src="@ROOT@assets/explosion.wav" aria-label="Play the explosion sound"></audio></div><div class="sound"><strong>Hit</strong><span>A short high-passed noise tick.</span><audio controls preload="none" src="@ROOT@assets/hit.wav" aria-label="Play the hit sound"></audio></div><div class="sound"><strong>Menu blip</strong><span>Soft triangle at 880 Hz.</span><audio controls preload="none" src="@ROOT@assets/blip.wav" aria-label="Play the menu blip sound"></audio></div><div class="sound"><strong>Alarm</strong><span>Sine with vibrato.</span><audio controls preload="none" src="@ROOT@assets/alarm.wav" aria-label="Play the alarm sound"></audio></div><div class="sound"><strong>Growl</strong><span>Square with a sweeping pulse width.</span><audio controls preload="none" src="@ROOT@assets/growl.wav" aria-label="Play the growl sound"></audio></div><div class="sound"><strong>Power-up</strong><span>Four notes mixed into one arpeggio.</span><audio controls preload="none" src="@ROOT@assets/powerup.wav" aria-label="Play the power-up sound"></audio></div><div class="sound"><strong>Chime</strong><span>Two layered voices, from the synth example.</span><audio controls preload="none" src="@ROOT@assets/chime.wav" aria-label="Play the chime sound"></audio></div></div>
+  </section>
+  <section>
+    <h2 id="one-note">One note</h2>
+    <p>A coin pickup is one <code>Tone</code>. Render it, then export it or play it.</p>
+{{fn:sfx.goose:coin}}
+    <div class="actions"><a class="button primary" href="@ROOT@start/">Quickstart</a><a class="button secondary" href="@ROOT@docs/#api">API reference</a></div>
+  </section>
+</div>

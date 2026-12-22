@@ -1,0 +1,56 @@
+{{style}}
+<section id="setup">
+  <h2 id="install">Install Goose</h2>
+  <p>Install <a href="https://github.com/aardappel/goose/releases/tag/v2026.4">Goose v2026.4</a> or a compatible later version. Put <code>goose</code> on your PATH and check it.</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose --version</code><button type="button" class="copy" data-copy aria-label="Copy version command" hidden></button></figcaption><pre>goose v2026.4 (runtime dce889723a23)</pre></figure>
+  <p>Gabble is a Goose package. You do not install it separately: the first program that imports <code>nicodes/gabble@v0.4.2</code> makes Goose fetch the tagged source into <code>GOOSE_HOME</code> (default <code>~/.goose</code>). After that you can add <code>--offline</code> to any <code>goose</code> command. Playback uses the <code>audio</code> module that ships with Goose, so there is nothing else to install.</p>
+  <p>Gabble was called Riffle until v0.3.0. To migrate, import <code>nicodes/gabble@v0.4.2</code>, write <code>import gabble;</code> and use <code>gabble::</code>, <code>gabble.playback</code> and <code>gabble.synth</code>.</p>
+</section>
+<section>
+  <h2 id="inspect">Inspect a WAV</h2>
+  <p>Save <a href="@ROOT@assets/inspect.goose" download>inspect.goose</a> and <a href="@ROOT@assets/cue.wav" download>cue.wav</a> in the same directory. The example embeds the file at compile time. <code>open_audio</code> detects its format from the contents.</p>
+  {{file:inspect.goose}}
+  <p>The first run fetches <a href="https://github.com/nicodes/gabble/tree/v0.4.2">Gabble v0.4.2</a>. After that, you can run <code>goose run --offline inspect.goose</code>.</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run inspect.goose</code><button type="button" class="copy" data-copy aria-label="Copy launch command" hidden></button></figcaption><pre>7200 frames at 48000 Hz
+1 channel(s), AudioFormat.Wav</pre></figure>
+  <p>Point <code>embed_file</code> at another <a href="@ROOT@docs/#formats">supported audio file</a> to inspect it with the same code.</p>
+</section>
+<section>
+  <h2 id="read">Read any file from a path</h2>
+  <p>Save <a href="@ROOT@assets/frames.goose" download>frames.goose</a>. It takes a path on the command line, opens a streaming reader and decodes the whole file in 1,024-frame chunks.</p>
+  {{file:frames.goose}}
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run frames.goose -- cue.wav</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>AudioFormat.Wav: 1 channel(s), 48000 Hz, frame count 7200
+7200 frames decoded, peak 0.1586914</pre></figure>
+  <p>Give it an MP3, Ogg or M4A file and the same code reports <code>AudioFormat.Mp3</code>, <code>Vorbis</code>, <code>Opus</code> or <code>Aac</code>. For Ogg Vorbis and Ogg Opus the frame count is <code>-1</code> at open because the length is not stored in the header; the loop still decodes every frame.</p>
+</section>
+<section>
+  <h2 id="synthesize">Make a sound</h2>
+  <p>Save <a href="@ROOT@assets/sfx.goose" download>sfx.goose</a>. It synthesizes nine effects and writes each as a WAV into a directory you name. No audio files, mixer or sound card needed.</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>mkdir out &amp;&amp; goose run sfx.goose -- out</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>out/coin.wav 13230 frames at 44100 Hz
+out/jump.wav 9261 frames at 44100 Hz
+out/laser.wav 11466 frames at 44100 Hz
+out/explosion.wav 30870 frames at 44100 Hz
+out/hit.wav 2646 frames at 44100 Hz
+out/blip.wav 3528 frames at 44100 Hz
+out/alarm.wav 35280 frames at 44100 Hz
+out/growl.wav 28665 frames at 44100 Hz
+out/powerup.wav 22050 frames at 44100 Hz</pre></figure>
+  <p>Open any of them in an audio player. The same files are on the <a href="@ROOT@">home page</a>, and <a href="@ROOT@docs/#cookbook">the cookbook</a> explains each effect.</p>
+</section>
+<section>
+  <h2 id="play">Play audio</h2>
+  <p>From a <a href="https://github.com/nicodes/gabble">Gabble checkout</a>, run the examples. Playback needs an audio device. On a machine without one, the program prints the mixer’s error and exits, and <code>SDL_AUDIO_DRIVER=dummy</code> runs it silently.</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run examples/play.goose -- examples/cue.wav</code><button type="button" class="copy" data-copy aria-label="Copy playback command" hidden></button></figcaption></figure>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>goose run examples/synth.goose -- chime.wav --play</code><button type="button" class="copy" data-copy aria-label="Copy synthesis command" hidden></button></figcaption></figure>
+  <p>The <a href="https://github.com/nicodes/gabble/blob/main/examples/play.goose">playback example</a> shows the main-thread setup and teardown. <a href="@ROOT@docs/#playback">Playback in a game loop</a> covers loading once, playing many times and releasing.</p>
+</section>
+<section>
+  <h2 id="project">Use Gabble in a project</h2>
+  <p>Import the pinned tag from your entry file. Add the playback and synthesis modules only where you need them; the core import has no dependency on the mixer.</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>imports</strong><button type="button" class="copy" data-copy aria-label="Copy imports" hidden></button></div><pre tabindex="0"><code>import gabble from "nicodes/gabble@v0.4.2";
+import gabble.playback;   // load_sound, decode_sound, sound_from_clip (needs import audio;)
+import gabble.synth;      // Tone, synth_tone, silence, mix_into, scale
+import audio;             // Goose's bundled mixer</code></pre></div>
+  <p>Run <code>goose fetch yourprogram.goose</code> to fetch dependencies ahead of time, for example before going offline.</p>
+</section>
+<div class="next-page"><a class="button primary" href="@ROOT@docs/">Read the guides</a><a href="@ROOT@docs/#api">Browse the API reference</a></div>
